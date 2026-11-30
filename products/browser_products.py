@@ -199,3 +199,27 @@ def sounding_climo(out, browser):
         return f"{date_label}: {' '.join(vals)}"
     finally:
         ctx.close()
+
+
+def launch_dump(out, browser):
+    """Debug: every launch-type event on the KSCVC calendar with its flags and dates."""
+    page = browser.new_page()
+    page.goto(KSCVC_CAL, wait_until="domcontentloaded", timeout=90000)
+    page.wait_for_timeout(3000)
+    text = page.content().replace('\\"', '"').replace("&quot;", '"')
+    page.close()
+    lines = []
+    for m in re.finditer(r'\{"id":\d+,"event_type_key":"([^"]*)","event_type_label":"([^"]*)"(.*?)"_debug_endpoint_version"', text, re.S):
+        key, label, body = m.groups()
+        if "launch" not in (key + label).lower():
+            continue
+        t = re.findall(r'"title":"((?:[^"\\]|\\.)*)"', body)
+        fl = re.findall(r'"(date_\w+|hide_time)":(true|false)', body)
+        d = re.search(r'"dates":\[([^\]]*)\]', body)
+        lines.append(f"{t} | {fl} | {d.group(1)[:200] if d else None}")
+    lines.append(f"chorus mentions: {len(re.findall('Chorus', text, re.I))}")
+    for m in re.finditer("Chorus", text, re.I):
+        lines.append(text[max(0, m.start()-300):m.end()+300].replace("\n", " "))
+        break
+    (out / "launch_dump.txt").write_text("\n".join(lines))
+    return f"{len(lines)} lines"
