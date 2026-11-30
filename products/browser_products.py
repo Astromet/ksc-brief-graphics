@@ -201,25 +201,30 @@ def sounding_climo(out, browser):
         ctx.close()
 
 
+
 def launch_dump(out, browser):
-    """Debug: every launch-type event on the KSCVC calendar with its flags and dates."""
-    page = browser.new_page()
-    page.goto(KSCVC_CAL, wait_until="domcontentloaded", timeout=90000)
-    page.wait_for_timeout(3000)
-    text = page.content().replace('\\"', '"').replace("&quot;", '"')
-    page.close()
+    """Debug: upcoming Florida launches from other trackers."""
+    from .common import get
     lines = []
-    for m in re.finditer(r'\{"id":\d+,"event_type_key":"([^"]*)","event_type_label":"([^"]*)"(.*?)"_debug_endpoint_version"', text, re.S):
-        key, label, body = m.groups()
-        if "launch" not in (key + label).lower():
-            continue
-        t = re.findall(r'"title":"((?:[^"\\]|\\.)*)"', body)
-        fl = re.findall(r'"(date_\w+|hide_time)":(true|false)', body)
-        d = re.search(r'"dates":\[([^\]]*)\]', body)
-        lines.append(f"{t} | {fl} | {d.group(1)[:200] if d else None}")
-    lines.append(f"chorus mentions: {len(re.findall('Chorus', text, re.I))}")
-    for m in re.finditer("Chorus", text, re.I):
-        lines.append(text[max(0, m.start()-300):m.end()+300].replace("\n", " "))
-        break
+    for k, u in {
+        "ll2": "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?location__ids=12,27&limit=20&mode=list",
+        "rll": "https://fdo.rocketlaunch.live/json/launches/next/5",
+        "nsf": "https://nextspaceflight.com/launches/",
+        "rlo": "https://rocketlaunch.org/launch-schedule",
+    }.items():
+        try:
+            txt = get(u, tries=1, timeout=40).text
+            if k == "ll2":
+                for r in json.loads(txt)["results"]:
+                    lines.append(f"ll2: {r['net']} prec={(r.get('net_precision') or {}).get('abbrev')} "
+                                 f"{r['status']['abbrev']} | {r['name']} | {r.get('location') or r.get('pad')}")
+            else:
+                for m in re.finditer("Chorus", txt, re.I):
+                    lines.append(f"{k}: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt[max(0, m.start()-250):m.end()+250])))
+                    break
+                else:
+                    lines.append(f"{k}: no Chorus ({len(txt)} chars)")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"{k}: FAILED {e}")
     (out / "launch_dump.txt").write_text("\n".join(lines))
     return f"{len(lines)} lines"
