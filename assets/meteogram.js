@@ -149,7 +149,7 @@ async function buildMeteogram(opts) {
     c.strokeStyle = '#e00000'; c.lineWidth = 1.5; c.strokeRect(xn - lw / 2, Y1 - 25, lw, 23);
     c.fillStyle = '#e00000'; c.fillText('NOW', xn, Y1 - 4); c.restore();
   }
-  // scheduled launches (official KSC Visitor Complex schedule): magenta lines, then name tags at top
+  // scheduled launches (KSC Visitor Complex calendar, plus Launch Library 2 as an alternate): magenta lines, then name tags at top
   const tags = [], lx0 = [];
   for (const L0 of (o.launches || [])) {
     const tl = new Date(L0.time).getTime();

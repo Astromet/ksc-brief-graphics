@@ -8,12 +8,17 @@ import re
 
 from PIL import Image, ImageChops, ImageDraw
 
-from .common import ASSETS, font, now_local
+import datetime as dt
+
+from .common import ASSETS, font, get, now_local, now_utc
 
 
 # ------------------------------------------------------------------ meteograms
 KSCVC_CAL = ("https://www.kennedyspacecenter.com/launches-and-events/events-calendar/"
              "?Event+Type=Rocket+Launch&Ticket+Type=All+Events")
+# alternate source: Launch Library 2 (The Space Devs; behind Space Launch Now), upcoming
+# launches from Kennedy Space Center (27) and Cape Canaveral SFS (12)
+LL2 = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?location__ids=12,27&limit=30&mode=list"
 
 
 def ksc_launches(browser):
@@ -52,15 +57,59 @@ def ksc_launches(browser):
     return sorted(uniq.values(), key=lambda f: f["time"])
 
 
+def _iso(t):
+    return dt.datetime.fromisoformat(t.replace("Z", "+00:00"))
+
+
+def ll2_launches():
+    """Florida launches from Launch Library 2 whose time is set to the hour or better
+    (month/quarter placeholders are skipped): [{"name", "time", "source"}]."""
+    rows = json.loads(get(LL2, tries=2, timeout=40).text)["results"]
+    found = []
+    for r in rows:
+        prec = ((r.get("net_precision") or {}).get("abbrev") or "").upper()
+        status = ((r.get("status") or {}).get("abbrev") or "").lower()
+        if prec not in ("SEC", "MIN", "HR", "HOUR") or status in ("success", "failure", "partial failure"):
+            continue
+        name = (r.get("mission") or {}).get("name") if isinstance(r.get("mission"), dict) else None
+        name = name or r["name"].split("|")[-1].strip()
+        found.append({"name": name, "time": r["net"], "source": "Launch Library 2"})
+    return found
+
+
+def all_launches(browser, out):
+    """KSC Visitor Complex calendar first; Launch Library 2 adds any launch the calendar
+    lacks (none of its launches within 6 h). If LL2 can't be reached, its launches from
+    the last good build are kept while still upcoming."""
+    notes, launches = [], []
+    try:
+        launches = [dict(f, source="KSC Visitor Complex") for f in ksc_launches(browser)]
+        notes.append(f"{len(launches)} KSCVC")
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"KSCVC unavailable ({type(e).__name__})")
+    try:
+        alt = ll2_launches()
+        notes.append(f"{len(alt)} LL2")
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"LL2 unavailable ({type(e).__name__}), kept previous")
+        try:
+            prev = json.loads((out / "ksc_launches.json").read_text())
+        except Exception:  # noqa: BLE001
+            prev = []
+        alt = [f for f in prev if f.get("source") == "Launch Library 2" and _iso(f["time"]) > now_utc()]
+    for f in alt:
+        t = _iso(f["time"])
+        if not any(abs((_iso(g["time"]) - t).total_seconds()) < 6 * 3600 for g in launches):
+            launches.append(f)
+    launches.sort(key=lambda f: _iso(f["time"]))
+    return launches, notes
+
+
 def meteograms(out, browser):
     js = (ASSETS / "meteogram.js").read_text()
     notes = []
-    try:
-        launches = ksc_launches(browser)
-        notes.append(f"{len(launches)} KSC launches")
-    except Exception as e:  # noqa: BLE001
-        launches = []
-        notes.append(f"launch schedule unavailable ({type(e).__name__})")
+    launches, lnotes = all_launches(browser, out)
+    notes.append(f"{len(launches)} launches ({', '.join(lnotes)})")
     (out / "ksc_launches.json").write_text(json.dumps(launches, indent=1))
     for model, fname in (("gfs", "meteogram_gfs.png"), ("ecmwf", "meteogram_ecmwf.png")):
         page = browser.new_page()
