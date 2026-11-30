@@ -201,30 +201,3 @@ def sounding_climo(out, browser):
         ctx.close()
 
 
-
-def launch_dump(out, browser):
-    """Debug: upcoming Florida launches from other trackers."""
-    from .common import get
-    lines = []
-    for k, u in {
-        "ll2": "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?location__ids=12,27&limit=20&mode=list",
-        "rll": "https://fdo.rocketlaunch.live/json/launches/next/5",
-        "nsf": "https://nextspaceflight.com/launches/",
-        "rlo": "https://rocketlaunch.org/launch-schedule",
-    }.items():
-        try:
-            txt = get(u, tries=1, timeout=40).text
-            if k == "ll2":
-                for r in json.loads(txt)["results"]:
-                    lines.append(f"ll2: {r['net']} prec={(r.get('net_precision') or {}).get('abbrev')} "
-                                 f"{r['status']['abbrev']} | {r['name']} | {r.get('location') or r.get('pad')}")
-            else:
-                for m in re.finditer("Chorus", txt, re.I):
-                    lines.append(f"{k}: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt[max(0, m.start()-250):m.end()+250])))
-                    break
-                else:
-                    lines.append(f"{k}: no Chorus ({len(txt)} chars)")
-        except Exception as e:  # noqa: BLE001
-            lines.append(f"{k}: FAILED {e}")
-    (out / "launch_dump.txt").write_text("\n".join(lines))
-    return f"{len(lines)} lines"
