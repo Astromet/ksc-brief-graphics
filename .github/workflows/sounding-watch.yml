@@ -5,8 +5,8 @@ name: Morning brief watch (sounding, NHC outlook, full refreshes)
 #  - polls the KXMR sounding plot (posted, often more than once, ~7:05-7:50) and the
 #    NHC 7-day outlook map every minute, rebuilding the sounding, NHC map and deck as
 #    soon as either changes (unless a rebuild is already queued, which will pick it up).
-# Two start times cover EST/EDT and GitHub's schedule delays; a later start replaces an
-# earlier one.
+# Started at 6:30 AM ET by heartbeat.yml (GitHub's cron is unreliable); the two crons
+# below are only a backup. A second copy exits at once while one is running.
 on:
   schedule:
     - cron: "23 10 * * *"
@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: sounding-watch
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   watch:
@@ -40,10 +40,16 @@ jobs:
           start=$(date -d "today 06:40" +%s); end=$(date -d "today 08:05" +%s)
           now=$(date +%s)
           if [ "$now" -ge "$end" ]; then echo "past the 8:05 AM window"; exit 0; fi
-          if [ "$now" -lt "$start" ]; then echo "waiting until 6:40 AM Eastern"; sleep $(( start - now )); fi
+          others=$(gh api "repos/$GH_REPO/actions/workflows/sounding-watch.yml/runs?status=in_progress&per_page=10" \
+                     -q "[.workflow_runs[] | select(.id != ${{ github.run_id }})] | length" 2>/dev/null || echo 0)
+          if [ "${others:-0}" -gt 0 ]; then echo "a morning watch is already running"; exit 0; fi
           dispatch() {  # $1 = products ("" = everything)
             gh api -X POST "repos/$GH_REPO/actions/workflows/update.yml/dispatches" -f ref=main -f "inputs[products]=$1" >/dev/null
           }
+          if [ "$now" -lt "$start" ]; then echo "waiting until 6:40 AM Eastern"; sleep $(( start - now )); fi
+          # started late (after 7:00)? a sounding may already be up that the polling below
+          # would treat as the baseline, so rebuild the sounding once right away
+          if [ "$(date +%H%M)" -ge 0700 ]; then echo "late start: rebuilding sounding now"; dispatch "ksc_sounding nhc_7day deck"; fi
           queued() {    # is an update run already waiting to start?
             gh api "repos/$GH_REPO/actions/workflows/update.yml/runs?per_page=10" \
               -q '[.workflow_runs[] | select(.status=="queued" or .status=="pending" or .status=="waiting")] | length' 2>/dev/null || echo 0

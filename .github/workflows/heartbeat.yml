@@ -1,0 +1,65 @@
+name: Heartbeat (reliable scheduler)
+
+# GitHub's own cron is best-effort and has been dropping or delaying our scheduled runs by
+# hours (e.g. 30 Nov 2026: one 30-minute build all morning, no morning watch). This job is
+# the scheduler instead: it stays running (~5h45m), and every minute it
+#  - starts a full build at :07 and :37 past each hour (outside the 6:35-7:50 AM ET
+#    morning window, which the morning watch owns) unless one is already queued;
+#  - starts the morning watch at 6:30 AM Eastern if it isn't already running;
+# then starts its own successor before it times out. The cron below only restarts the
+# chain if it ever breaks; a second copy exits at once while one is running.
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: heartbeat
+  cancel-in-progress: false
+
+jobs:
+  beat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Schedule builds and the morning watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TZ: America/New_York
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          api() { gh api "$@" 2>/dev/null; }
+          # another heartbeat already running (this one waited for it, or raced it)? then stop
+          others=$(api "repos/$GH_REPO/actions/workflows/heartbeat.yml/runs?status=in_progress&per_page=10" \
+                     -q "[.workflow_runs[] | select(.id != $RUN_ID)] | length" || echo 0)
+          if [ "${others:-0}" -gt 0 ]; then echo "a heartbeat is already running"; exit 0; fi
+          dispatch() { api -X POST "repos/$GH_REPO/actions/workflows/$1/dispatches" -f ref=main "${@:2}" >/dev/null && echo "$(date +%H:%M) ET: started $1 $2"; }
+          active() {   # runs of workflow $1 queued or in progress
+            api "repos/$GH_REPO/actions/workflows/$1/runs?per_page=10" \
+              -q "[.workflow_runs[] | select(.status==\"queued\" or .status==\"pending\" or .status==\"waiting\" or .status==\"in_progress\")] | length" || echo 0
+          }
+          queued() {
+            api "repos/$GH_REPO/actions/workflows/$1/runs?per_page=10" \
+              -q "[.workflow_runs[] | select(.status==\"queued\" or .status==\"pending\" or .status==\"waiting\")] | length" || echo 0
+          }
+          stop=$(( $(date +%s) + 345 * 60 ))
+          watch_day=""
+          while [ "$(date +%s)" -lt "$stop" ]; do
+            hm=$(date +%H%M); mm=$(date +%M); day=$(date +%F)
+            # morning watch, once a day from 6:30 (it waits until 6:40 itself)
+            if [ "$hm" -ge 0630 ] && [ "$hm" -lt 0800 ] && [ "$watch_day" != "$day" ]; then
+              if [ "$(active sounding-watch.yml)" -eq 0 ]; then dispatch sounding-watch.yml; fi
+              watch_day="$day"
+            fi
+            # full builds twice an hour, except in the morning window
+            if { [ "$mm" = "07" ] || [ "$mm" = "37" ]; } && { [ "$hm" -lt 0635 ] || [ "$hm" -gt 0750 ]; }; then
+              if [ "$(queued update.yml)" -eq 0 ]; then dispatch update.yml -f "inputs[products]="; fi
+            fi
+            sleep $(( 60 - $(date +%S | sed 's/^0//') ))
+          done
+          dispatch heartbeat.yml
