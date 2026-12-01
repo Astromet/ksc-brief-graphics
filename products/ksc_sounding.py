@@ -143,6 +143,12 @@ def read_pw_mm(im):
             tokens.append((s, e, ch))
     if not tokens:
         raise RuntimeError("no values in stats row")
+    # GMT (DDHHMM, single-digit days blank-padded: ' 11115') sits left of the ID column;
+    # narrow '1's can split it into pieces, so join everything in that column
+    gx = int(W * 0.15)
+    gmt = [t for t in tokens if t[0] < gx]
+    if len(gmt) > 1:
+        tokens = [(gmt[0][0], gmt[-1][1], "".join(t[2] for t in gmt))] + [t for t in tokens if t[0] >= gx]
     pw = tokens[-1][2]
     if not pw.isdigit() or not 3 <= int(pw) <= 90:
         raise RuntimeError(f"PW value unreadable: {pw!r} (row: {' '.join(t[2] for t in tokens)})")
@@ -296,13 +302,7 @@ def _read(name, url, seen, now):
         else:
             try:
                 r["mm"], r["row"] = read_pw_mm(im)
-                toks = r["row"].split()
-                gmt = toks[0]  # DDHHMM; a narrow '1' can split it into pieces ('251 1 15')
-                for tk in toks[1:]:
-                    if len(gmt) >= 6 or not tk.isdigit() or len(gmt) + len(tk) > 6:
-                        break
-                    gmt += tk
-                r["t"] = obs_time(gmt, now)
+                r["t"] = obs_time(r["row"].split()[0], now)  # GMT field joined by read_pw_mm
             except Exception:  # noqa: BLE001  (layout differs; fall back to the routine reader)
                 try:
                     r["mm"], r["row"], _ = read_routine(im)
