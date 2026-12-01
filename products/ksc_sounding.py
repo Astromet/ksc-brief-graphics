@@ -308,7 +308,9 @@ def _read(name, url, seen, now):
                     r["mm"], r["row"], _ = read_routine(im)
                 except Exception:  # noqa: BLE001
                     pass
-            if r["t"] is None:  # time unreadable: date it by when this exact image first appeared
+            if r["t"] is None or r["t"] < first - dt.timedelta(hours=36):
+                # time unreadable, or misread as far older than when this exact image first
+                # appeared (OCR slip): date it by its first appearance
                 r["t"] = first
     except Exception as e:  # noqa: BLE001
         r["err"] = e
