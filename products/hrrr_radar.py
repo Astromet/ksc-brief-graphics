@@ -133,7 +133,8 @@ def _fmt_hour(t):
     return t.strftime("%I %p").lstrip("0")
 
 
-def compose(panels, init, valids, fh, out):
+def compose(panels, init, valids, fh, out, model="HRRR", out_name=OUT_IMG,
+            source="NOAA/NCEP HRRR (nomads.ncep.noaa.gov)"):
     S = 5000  # EMU per px, same layout as refs_18z.png
     pw, ph, gap = 2647000 // S, 3361000 // S, 120000 // S
     W = 4 * pw + 3 * gap
@@ -152,10 +153,10 @@ def compose(panels, init, valids, fh, out):
             d.text((x + (pw - (r - l)) / 2 - l, yb - (b - t) - t), txt, font=ft, fill=col)
         im.paste(pan.resize((pw, ph), Image.LANCZOS), (x, pan_y))
         d.rectangle([x, pan_y, x + pw - 1, pan_y + ph - 1], outline=(127, 127, 127), width=2)
-    src = (f"HRRR Composite Reflectivity · {init:%H}Z {init:%d %b %Y} run · "
-           f"Source: NOAA/NCEP HRRR (nomads.ncep.noaa.gov) · Updated {now_utc():%H%MZ}")
+    src = (f"{model} Composite Reflectivity · {init:%H}Z {init:%d %b %Y} run · "
+           f"Source: {source} · Updated {now_utc():%H%MZ}")
     d.text((0, H - 34), src, font=f3, fill=(89, 89, 89))
-    im.save(out / OUT_IMG, optimize=True)
+    im.save(out / out_name, optimize=True)
 
 
 def build(out):
