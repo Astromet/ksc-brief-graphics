@@ -73,26 +73,3 @@ def build(out):
               source="NOAA/NCEP RRFS control, 3 km (nomads.ncep.noaa.gov)")
     return f"RRFS {init:%d/%HZ} run, F{'/'.join(f'{f:02d}' for f in fh)}"
 
-
-def probe(out):
-    """Debug: list what NOMADS has under the RRFS directories."""
-    lines = []
-    for u in (BASE + "/", "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/",
-              "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0/"):
-        try:
-            lines.append(f"{u}: " + " ".join(sorted(set(__import__('re').findall(r'href="([^"?/][^"]*)"', get(u, tries=1).text)))[:1500]))
-        except Exception as e:  # noqa: BLE001
-            lines.append(f"{u}: FAILED {e}")
-    try:
-        t = pick_run()
-        lines.append(f"pick_run: {t}")
-    except Exception as e:  # noqa: BLE001
-        lines.append(f"pick_run FAILED {e}")
-    (out / "rrfs_probe.txt").write_text("\n".join(lines))
-    try:
-        lines.append(build(out))
-    except Exception as e:  # noqa: BLE001
-        import traceback
-        lines.append(traceback.format_exc())
-    (out / "rrfs_probe.txt").write_text("\n".join(lines))
-    return "\n".join(lines)

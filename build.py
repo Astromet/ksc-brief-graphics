@@ -11,7 +11,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from products import climatology, deck, ksc_peak_wind, ksc_rain, ksc_sounding, mlb_normals, nhc_two, nws_lead, satellite, tpw_backup, hrrr_radar
+from products import climatology, deck, ksc_peak_wind, ksc_rain, ksc_sounding, mlb_normals, nhc_two, nws_lead, satellite, tpw_backup, hrrr_radar, rrfs_radar
 from products.common import now_utc
 
 PLAIN = {
@@ -27,6 +27,7 @@ PLAIN = {
     "mlb_normals": mlb_normals.build,
     "tpw_backup": tpw_backup.build,
     "hrrr_cref": hrrr_radar.build,
+    "rrfs_cref": rrfs_radar.build,
 }
 BROWSER = ["meteograms", "sounding_climo", "tpw", "refs"]
 
