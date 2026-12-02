@@ -117,11 +117,16 @@ async function buildMeteogram(opts) {
   // time grid
   c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1;
   T.forEach((t, j) => { if (t.getUTCHours() % 6 === 0) { c.beginPath(); c.moveTo(xOf(j), Y0); c.lineTo(xOf(j), Y1); c.stroke(); } });
-  // wind barbs every 6h, every level
+  // wind barbs at every level, at the densest of 1/3/6-hourly that leaves >= 24 px between columns
+  // (3-hourly on the 7-day charts); staffs shrink a little to fit
+  const tB0 = T[0].getTime(), tB1 = T[nT - 1].getTime();
+  const pxPerH = (X1 - X0) / ((tB1 - tB0) / 3600e3);
+  const bStep = [1, 3, 6].find(h => h * pxPerH >= 24) || 6;
+  const bLen = Math.max(20, Math.min(26, bStep * pxPerH * 0.85));
   const barbColor = s => s >= 60 ? '#7b2fbe' : s >= 40 ? '#c8102e' : s >= 20 ? '#f07800' : '#111';
   function barb(x, y, spd, dir) {
     const col = barbColor(spd); c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1.4;
-    const len = 26, th = (dir) * Math.PI / 180; // staff points toward where wind comes FROM
+    const len = bLen, th = (dir) * Math.PI / 180; // staff points toward where wind comes FROM
     const ux = Math.sin(th), uy = -Math.cos(th);
     const ex = x + ux * len, ey = y + uy * len;
     if (spd < 2.5) { c.beginPath(); c.arc(x, y, 3.5, 0, 2 * Math.PI); c.stroke(); c.restore(); return; }
@@ -135,7 +140,11 @@ async function buildMeteogram(opts) {
     if (s >= 5) { if (pos === 0) pos = step; const bx = ex - ux * pos, by = ey - uy * pos; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + fx * 6 + ux * 1.5, by + fy * 6 + uy * 1.5); c.stroke(); }
     c.restore();
   }
-  T.forEach((t, j) => { if (t.getUTCHours() % 6 !== 0) return; L.forEach((p, a) => { const s = F.ws[a][j], dr = F.wd[a][j]; if (s == null || dr == null) return; barb(xOf(j), yOfP(p), s, dr); }); });
+  times.forEach((t, i) => {
+    const ms = t.getTime(); if (ms < tB0 || ms > tB1 || t.getUTCHours() % bStep !== 0) return;
+    const x = X0 + (X1 - X0) * (ms - tB0) / (tB1 - tB0);
+    L.forEach(p => { const s = d.hourly[`wind_speed_${p}hPa`][i], dr = d.hourly[`wind_direction_${p}hPa`][i]; if (s == null || dr == null) return; barb(x, yOfP(p), s, dr); });
+  });
   // frame & axes
   // present-time marker
   const tS = T[0].getTime(), tE = T[nT - 1].getTime(), tNow = Date.now();
