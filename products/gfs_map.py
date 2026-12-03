@@ -121,7 +121,7 @@ def render(init, fff):
 
     # total cloud cover: medium-gray veil (distinct from the blue-gray ocean), more opaque where cloudier (under the precip)
     ax.contourf(lons, lats, cloud, levels=[20, 40, 60, 80, 101], transform=pc, zorder=0.8,
-                colors=[(0.60, 0.61, 0.63, a) for a in (0.25, 0.38, 0.52, 0.66)])
+                colors=[(0.63, 0.64, 0.66, a) for a in (0.21, 0.32, 0.44, 0.56)])
     cf = ax.contourf(lons, lats, pcp, levels=P_LEVELS, colors=P_COLORS, alpha=0.82, transform=pc, zorder=1)
 
     ax.add_feature(cfeature.COASTLINE.with_scale("50m"), edgecolor="#000000", linewidth=1.3, zorder=2.2)  # above the state outlines, which also trace the US coast
