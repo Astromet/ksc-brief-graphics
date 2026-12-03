@@ -236,7 +236,7 @@ def _convert(data, ext):
 def build(out):
     src = zipfile.ZipFile(ASSETS / "deck_template.pptx")
     files = {n: src.read(n) for n in src.namelist()}
-    cache, ok, failed, thick_ok, thick_urls, loops = {}, 0, [], [], set(), []
+    cache, ok, failed, thick_ok, thick_urls, loops, rehost = {}, 0, [], [], set(), [], {}
     gfs_note = _gfs_slides(files, _slide_order(files), out)
     gfs_meta = {}
 
@@ -259,6 +259,25 @@ def build(out):
                     else:
                         data = get(url, tries=2, timeout=40).content
                 Image.open(io.BytesIO(data)).verify()
+                # time lapses: newest frame first, so a PDF of the deck shows the latest
+                # image (PowerPoint prints an animated GIF's first frame). Our own loops are
+                # rewritten in place; external ones are re-hosted with ours and their links
+                # pointed there, since PowerPoint re-reads linked pictures on open
+                try:
+                    lf = latest_first_gif(data)
+                except Exception as e:  # noqa: BLE001
+                    lf = None
+                    failed.append(f"latest-first {url.rsplit('/', 1)[-1]}: {type(e).__name__}")
+                if lf is not None:
+                    loops.append(url.split("?")[0].rsplit("/", 1)[-1])
+                    if lf is not data:
+                        data = lf
+                        if url.startswith(BASE):
+                            (out / url[len(BASE):].split("?")[0]).write_bytes(lf)
+                    if not url.startswith(BASE):
+                        pub = "live_" + re.sub(r"[^A-Za-z0-9_.-]", "_", url.split("?")[0].rsplit("/", 1)[-1])
+                        (out / pub).write_bytes(data)
+                        rehost[url] = pub
                 cache[url] = data
             except Exception as e:  # noqa: BLE001
                 cache[url] = None
@@ -281,25 +300,10 @@ def build(out):
             data = fetch(link_url)
             if data is None:
                 continue
-            # time lapses: newest frame first, so a PDF of the deck shows the latest image
-            # (PowerPoint prints an animated GIF's first frame); external loops are re-hosted
-            # with ours and the link pointed there, since PowerPoint re-reads links on open
-            try:
-                lf = latest_first_gif(data)
-            except Exception as e:  # noqa: BLE001
-                lf = None
-                failed.append(f"latest-first {link_url.rsplit('/', 1)[-1]}: {type(e).__name__}")
-            if lf is not None and lf is not data:
-                data = cache[link_url] = lf
-                if link_url.startswith(BASE):
-                    (out / link_url[len(BASE):].split("?")[0]).write_bytes(lf)
-                else:
-                    pub = "live_" + re.sub(r"[^A-Za-z0-9_.-]", "_", link_url.split("?")[0].rsplit("/", 1)[-1])
-                    (out / pub).write_bytes(lf)
-                    new_ltag = ltag.replace(f'Target="{_attr(ltag, "Target")}"', f'Target="{BASE}{pub}"')
-                    rels = rels.replace(ltag, new_ltag)
-                    tags[link_id] = ltag = new_ltag
-                loops.append(link_url.split("?")[0].rsplit("/", 1)[-1])
+            if link_url in rehost:  # external time lapse, re-hosted newest-first
+                new_ltag = ltag.replace(f'Target="{_attr(ltag, "Target")}"', f'Target="{BASE}{rehost[link_url]}"')
+                rels = rels.replace(ltag, new_ltag)
+                tags[link_id] = ltag = new_ltag
             if link_url in thick_urls:
                 # PowerPoint re-reads linked pictures when the file opens, so point the
                 # link at our published map instead of the plain MAG map
@@ -331,9 +335,14 @@ def build(out):
             ltag = tags.get(link_id)
             if not ltag or _attr(ltag, "TargetMode") != "External":
                 continue
-            data = fetch(_attr(ltag, "Target").replace("&amp;", "&"))
+            lurl = _attr(ltag, "Target").replace("&amp;", "&")
+            data = fetch(lurl)
             if data is None:
                 continue
+            if lurl in rehost:  # external time lapse, re-hosted newest-first
+                new_ltag = ltag.replace(f'Target="{_attr(ltag, "Target")}"', f'Target="{BASE}{rehost[lurl]}"')
+                rels = rels.replace(ltag, new_ltag)
+                tags[link_id] = ltag = new_ltag
             ext = {"PNG": ".png", "GIF": ".gif", "JPEG": ".jpg"}.get(Image.open(io.BytesIO(data)).format)
             if not ext:
                 continue
