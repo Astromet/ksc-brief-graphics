@@ -1,6 +1,6 @@
 """GFS surface map drawn from raw NOMADS GRIB in a clean, GALWEM-like style:
 tan land, light blue-gray ocean, 6-h precipitation (green -> dark green -> yellow -> red),
-gray MSLP isobars, black 10-m wind barbs, dotted lat/lon grid with inline labels, and the
+bold near-black MSLP isobars (over the thickness), black 10-m wind barbs, dotted lat/lon grid with inline labels, and the
 1000-500 mb thickness (570 solid red, 540 solid blue, others red dashed).
 
 The image keeps the exact size and Mercator geometry of the NCEP MAG 'west-atl' maps the
@@ -139,11 +139,13 @@ def render(init, fff):
             ax.text(lo + 0.15, la - 1.9, f"{abs(lo)}W", transform=pc, fontsize=5.5, color="#555",
                     rotation=90, zorder=2.6)
 
-    # MSLP every 4 mb, gray, labeled
-    cs = ax.contour(lons, lats, mslp, levels=np.arange(960, 1060, 4), colors="#5c5c5c", linewidths=1.0,
-                    transform=pc, zorder=3)
-    for t in ax.clabel(cs, fmt="%d", fontsize=7.5, inline=True, inline_spacing=3):
-        t.set_color("#4d4d4d")
+    # MSLP every 4 mb: solid near-black, heavier than the thickness and drawn over it so the
+    # isobars stand out; labeled
+    cs = ax.contour(lons, lats, mslp, levels=np.arange(960, 1060, 4), colors="#141414", linewidths=1.6,
+                    transform=pc, zorder=5.5)
+    for t in ax.clabel(cs, fmt="%d", fontsize=8, inline=True, inline_spacing=3):
+        t.set_color("#000000")
+        t.set_fontweight("bold")
 
     _highs_lows(ax, pc, lons, lats, mslp, pe)
 
@@ -156,14 +158,14 @@ def render(init, fff):
     styles = []
     for lev in LEVELS:
         if lev == 570:
-            styles.append(("#e00000", "solid", 1.5))
+            styles.append(("#e00000", "solid", 1.2))
         elif lev == 540:
-            styles.append(("#0040ff", "solid", 1.5))
+            styles.append(("#0040ff", "solid", 1.2))
         else:
-            styles.append(("#e00000", (0, (5, 3)), 1.4))
+            styles.append(("#e00000", (0, (5, 3)), 1.0))
     ct = ax.contour(lon_t, lat_t, th, levels=LEVELS, colors=[c for c, _, _ in styles],
                     linestyles=[ls for _, ls, _ in styles], linewidths=[w for _, _, w in styles],
-                    transform=pc, zorder=5)
+                    transform=pc, zorder=5, alpha=0.8)
     # thickness labels: reuse the in-view labeler (works in display pixels of a 1280x1024 frame)
     _label_thickness(ax, pc, lon_t, lat_t, th, styles, pe)
 
