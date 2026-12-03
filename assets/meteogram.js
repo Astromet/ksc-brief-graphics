@@ -8,7 +8,7 @@ async function buildMeteogram(opts) {
   const L = M.L;
   const ISO = [5, -5, -10, -15, -20];
   const V = ['temperature', 'relative_humidity', 'wind_speed', 'wind_direction', 'geopotential_height'];
-  const hourly = V.flatMap(v => L.map(l => `${v}_${l}hPa`)).join(',');
+  const hourly = V.flatMap(v => L.map(l => `${v}_${l}hPa`)).join(',') + ',wind_speed_10m,wind_gusts_10m';
   const url = `https://api.open-meteo.com/v1/${M.api}?latitude=${o.lat}&longitude=${o.lon}&hourly=${hourly}&models=${M.mdl}&forecast_days=${o.days + 1}&wind_speed_unit=kn&timezone=GMT`;
   let d = null, lastErr = '';
   for (let k = 0; k < 4 && !d; k++) {
@@ -36,7 +36,10 @@ async function buildMeteogram(opts) {
   const cv = document.createElement('canvas'); cv.width = o.W; cv.height = o.H;
   const c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, o.W, o.H);
-  const X0 = 70, X1 = o.W - 95, Y0 = 62, Y1 = o.H - 70;
+  // main time-height panel on top; 10-m wind speed/gust trace panel below it (P0-P1)
+  const SFC_H = o.sfcPanel === false ? 0 : 100;
+  const X0 = 70, X1 = o.W - 95, Y0 = 62, Y1 = o.H - 70 - SFC_H;
+  const P0 = Y1 + 36, P1 = o.H - 30;
   const nT = T.length, nL = L.length;
   const xOf = j => X0 + (X1 - X0) * j / (nT - 1);
   const lp = p => Math.log(p);
@@ -140,11 +143,14 @@ async function buildMeteogram(opts) {
     if (s >= 5) { if (pos === 0) pos = step; const bx = ex - ux * pos, by = ey - uy * pos; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + fx * 6 + ux * 1.5, by + fy * 6 + uy * 1.5); c.stroke(); }
     c.restore();
   }
+  // keep the lowest barbs from hanging into the time labels / the 10-m wind panel below
+  c.save(); if (SFC_H) { c.beginPath(); c.rect(0, 0, o.W, Y1 + 1); c.clip(); }
   times.forEach((t, i) => {
     const ms = t.getTime(); if (ms < tB0 || ms > tB1 || t.getUTCHours() % bStep !== 0) return;
     const x = X0 + (X1 - X0) * (ms - tB0) / (tB1 - tB0);
     L.forEach(p => { const s = d.hourly[`wind_speed_${p}hPa`][i], dr = d.hourly[`wind_direction_${p}hPa`][i]; if (s == null || dr == null) return; barb(x, yOfP(p), s, dr); });
   });
+  c.restore();
   // frame & axes
   // present-time marker
   const tS = T[0].getTime(), tE = T[nT - 1].getTime(), tNow = Date.now();
@@ -211,5 +217,54 @@ async function buildMeteogram(opts) {
   c.strokeStyle = '#d7191c'; c.setLineDash([7, 5]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 24, ly - 4); c.stroke(); c.setLineDash([]); c.fillStyle = '#000'; c.fillText('+5 to -20 °C', lx + 28, ly); lx += 28 + c.measureText('+5 to -20 °C').width + 12;
   c.strokeStyle = '#1f3fd6'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 24, ly - 4); c.stroke(); c.fillStyle = '#000'; c.fillText('0°C', lx + 28, ly); lx += 28 + c.measureText('0°C').width + 14;
   for (const [col, lab] of [['#111', '<20'], ['#f07800', '20-39'], ['#c8102e', '40-59'], ['#7b2fbe', '60+ kt']]) { c.fillStyle = col; c.font = 'bold 12px Arial'; c.fillText(lab, lx, ly); lx += c.measureText(lab).width + 8; }
+  if (SFC_H) sfcPanel();
   return { canvas: cv, run, url };
+
+  // --- 10-m wind speed (line) and gusts (+) from the same model run, in knots ---
+  function sfcPanel() {
+    const ws = d.hourly.wind_speed_10m || [], wg = d.hourly.wind_gusts_10m || [];
+    const xT = ms => X0 + (X1 - X0) * (ms - tS) / (tE - tS);
+    const pts = [];
+    times.forEach((t, i) => { const ms = t.getTime(); if (ms < tS || ms > tE) return; pts.push([ms, ws[i], wg[i]]); });
+    const vmax = Math.max(10, ...pts.map(p => Math.max(p[1] ?? 0, p[2] ?? 0)));
+    const top = Math.ceil((vmax + 2) / 5) * 5;
+    const yV = v => P1 - (P1 - P0) * v / top;
+    c.save();
+    c.fillStyle = '#fff'; c.fillRect(X0, P0, X1 - X0, P1 - P0);
+    // grid: dotted every 5 kt (10 kt if tall), 6-hourly verticals
+    const stepV = top > 20 ? 10 : 5;
+    c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 1; c.setLineDash([2, 3]);
+    c.fillStyle = '#000'; c.font = 'bold 12px Arial'; c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = stepV; v < top; v += stepV) { c.beginPath(); c.moveTo(X0, yV(v)); c.lineTo(X1, yV(v)); c.stroke(); c.fillText(String(v), X0 - 8, yV(v)); }
+    c.setLineDash([]); c.strokeStyle = 'rgba(0,0,0,0.35)';
+    T.forEach((t, j) => { if (t.getUTCHours() % 6 === 0) { c.beginPath(); c.moveTo(xOf(j), P0); c.lineTo(xOf(j), P1); c.stroke(); } });
+    // NOW and launch lines continue through this panel
+    if (tNow >= tS && tNow <= tE) { c.strokeStyle = '#e00000'; c.lineWidth = 5; c.beginPath(); c.moveTo(xT(tNow), P0); c.lineTo(xT(tNow), P1); c.stroke(); }
+    for (const [xl] of lx0) { c.strokeStyle = '#d4007a'; c.lineWidth = 4; c.beginPath(); c.moveTo(xl, P0); c.lineTo(xl, P1); c.stroke(); }
+    // gusts: blue plus marks
+    c.strokeStyle = '#1f3fd6'; c.lineWidth = 2.2;
+    for (const [ms, , g] of pts) { if (g == null) continue; const x = xT(ms), y = yV(g); c.beginPath(); c.moveTo(x - 5, y); c.lineTo(x + 5, y); c.moveTo(x, y - 5); c.lineTo(x, y + 5); c.stroke(); }
+    // sustained speed: dark green line with small dots
+    c.strokeStyle = '#1b7a2a'; c.fillStyle = '#1b7a2a'; c.lineWidth = 2.6; c.beginPath();
+    let pen = false;
+    for (const [ms, s] of pts) { if (s == null) { pen = false; continue; } const x = xT(ms), y = yV(s); if (pen) c.lineTo(x, y); else c.moveTo(x, y); pen = true; }
+    c.stroke();
+    for (const [ms, s] of pts) { if (s == null) continue; c.beginPath(); c.arc(xT(ms), yV(s), 2.4, 0, 2 * Math.PI); c.fill(); }
+    // frame, axis title, legend
+    c.strokeStyle = '#000'; c.lineWidth = 1.5; c.strokeRect(X0, P0, X1 - X0, P1 - P0);
+    c.save(); c.translate(18, (P0 + P1) / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'bold 13px Arial'; c.fillStyle = '#000'; c.fillText('10-m wind (kt)', 0, 0); c.restore();
+    c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = 'bold 13px Arial';
+    let gx = X1 + 10; const gy = P0 + 18;
+    c.strokeStyle = '#1b7a2a'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + 18, gy); c.stroke();
+    c.fillStyle = '#1b7a2a'; c.fillText('Speed', gx + 22, gy);
+    const gy2 = gy + 22; c.strokeStyle = '#1f3fd6'; c.lineWidth = 2.2;
+    c.beginPath(); c.moveTo(gx + 4, gy2); c.lineTo(gx + 14, gy2); c.moveTo(gx + 9, gy2 - 5); c.lineTo(gx + 9, gy2 + 5); c.stroke();
+    c.fillStyle = '#1f3fd6'; c.fillText('Gust', gx + 22, gy2);
+    // time labels under this panel too
+    c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = 'bold 13px Arial';
+    T.forEach((t, j) => { if (t.getUTCHours() % 12 === 0) c.fillText(`${pad(t.getUTCDate())}/${pad(t.getUTCHours())}Z`, xOf(j), P1 + 6); });
+    if (!pts.some(p => p[2] != null)) { c.fillStyle = '#666'; c.font = 'italic 13px Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('(no gust data from this model)', X0 + 8, P0 + 6); }
+    c.restore();
+  }
 }
