@@ -232,7 +232,7 @@ async function buildMeteogram(opts) {
     c.save();
     c.fillStyle = '#fff'; c.fillRect(X0, P0, X1 - X0, P1 - P0);
     // grid: dotted every 5 kt (10 kt if tall), 6-hourly verticals
-    const stepV = top > 40 ? 10 : 5;
+    const stepV = top > 20 ? 10 : 5;
     c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 1; c.setLineDash([2, 3]);
     c.fillStyle = '#000'; c.font = 'bold 12px Arial'; c.textAlign = 'right'; c.textBaseline = 'middle';
     for (let v = stepV; v < top; v += stepV) { c.beginPath(); c.moveTo(X0, yV(v)); c.lineTo(X1, yV(v)); c.stroke(); c.fillText(String(v), X0 - 8, yV(v)); }
