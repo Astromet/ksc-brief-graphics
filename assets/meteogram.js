@@ -37,7 +37,7 @@ async function buildMeteogram(opts) {
   const c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, o.W, o.H);
   // main time-height panel on top; 10-m wind speed/gust trace panel below it (P0-P1)
-  const SFC_H = o.sfcPanel === false ? 0 : 150;
+  const SFC_H = o.sfcPanel === false ? 0 : 100;
   const X0 = 70, X1 = o.W - 95, Y0 = 62, Y1 = o.H - 70 - SFC_H;
   const P0 = Y1 + 36, P1 = o.H - 30;
   const nT = T.length, nL = L.length;
