@@ -41,6 +41,32 @@ def get(url, tries=3, timeout=60, **kw):
     raise last
 
 
+def latest_first_gif(data, lead_ms=60):
+    """Animated GIF -> the same loop with a copy of its newest (last) frame put first.
+    PowerPoint shows, and PDF export prints, an animated GIF's first frame, which in a time
+    lapse is the oldest; with the newest frame first the printout shows the latest image,
+    while the loop still plays oldest -> newest (the brief copy just extends the hold on
+    the newest frame). Returns None for a still image; unchanged if already done."""
+    im = Image.open(io.BytesIO(data))
+    n = getattr(im, "n_frames", 1)
+    if im.format != "GIF" or n < 2:
+        return None
+    frames, durs = [], []
+    for i in range(n):
+        im.seek(i)
+        frames.append(im.convert("RGB"))
+        durs.append(im.info.get("duration") or 100)
+    if frames[0].tobytes() == frames[-1].tobytes():
+        return data
+    frames = [frames[-1]] + frames
+    durs = [lead_ms] + durs
+    pal = [f.quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
+    buf = io.BytesIO()
+    pal[0].save(buf, format="GIF", save_all=True, append_images=pal[1:], duration=durs, loop=0,
+                optimize=False)
+    return buf.getvalue()
+
+
 def get_image(url):
     return Image.open(io.BytesIO(get(url).content))
 

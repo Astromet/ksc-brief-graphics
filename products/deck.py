@@ -18,7 +18,7 @@ import datetime as dt
 
 import requests
 
-from .common import ASSETS, UA, get, now_local
+from .common import ASSETS, UA, get, latest_first_gif, now_local
 
 BASE = "https://astromet.github.io/ksc-brief-graphics/"
 OUT_NAME = "KSC_Morning_Brief.pptx"
@@ -236,7 +236,7 @@ def _convert(data, ext):
 def build(out):
     src = zipfile.ZipFile(ASSETS / "deck_template.pptx")
     files = {n: src.read(n) for n in src.namelist()}
-    cache, ok, failed, thick_ok, thick_urls = {}, 0, [], [], set()
+    cache, ok, failed, thick_ok, thick_urls, loops = {}, 0, [], [], set(), []
     gfs_note = _gfs_slides(files, _slide_order(files), out)
     gfs_meta = {}
 
@@ -281,6 +281,25 @@ def build(out):
             data = fetch(link_url)
             if data is None:
                 continue
+            # time lapses: newest frame first, so a PDF of the deck shows the latest image
+            # (PowerPoint prints an animated GIF's first frame); external loops are re-hosted
+            # with ours and the link pointed there, since PowerPoint re-reads links on open
+            try:
+                lf = latest_first_gif(data)
+            except Exception as e:  # noqa: BLE001
+                lf = None
+                failed.append(f"latest-first {link_url.rsplit('/', 1)[-1]}: {type(e).__name__}")
+            if lf is not None and lf is not data:
+                data = cache[link_url] = lf
+                if link_url.startswith(BASE):
+                    (out / link_url[len(BASE):].split("?")[0]).write_bytes(lf)
+                else:
+                    pub = "live_" + re.sub(r"[^A-Za-z0-9_.-]", "_", link_url.split("?")[0].rsplit("/", 1)[-1])
+                    (out / pub).write_bytes(lf)
+                    new_ltag = ltag.replace(f'Target="{_attr(ltag, "Target")}"', f'Target="{BASE}{pub}"')
+                    rels = rels.replace(ltag, new_ltag)
+                    tags[link_id] = ltag = new_ltag
+                loops.append(link_url.split("?")[0].rsplit("/", 1)[-1])
             if link_url in thick_urls:
                 # PowerPoint re-reads linked pictures when the file opens, so point the
                 # link at our published map instead of the plain MAG map
@@ -367,7 +386,7 @@ def build(out):
             z.writestr(n, files[n], compress_type=zipfile.ZIP_STORED if n.endswith((".gif", ".png", ".jpg", ".jpeg"))
                        else zipfile.ZIP_DEFLATED)
     tmp.replace(out / OUT_NAME)
-    note = f"{ok} pictures refreshed; {gfs_note}; {len(thick_ok)} GFS maps drawn; peak wind {peak_note}"
+    note = f"{ok} pictures refreshed ({len(loops)} loops newest-first); {gfs_note}; {len(thick_ok)} GFS maps drawn; peak wind {peak_note}"
     if failed:
         note += f"; kept previous image for: {', '.join(failed[:8])}"
     return note
