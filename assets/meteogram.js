@@ -143,11 +143,14 @@ async function buildMeteogram(opts) {
     if (s >= 5) { if (pos === 0) pos = step; const bx = ex - ux * pos, by = ey - uy * pos; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + fx * 6 + ux * 1.5, by + fy * 6 + uy * 1.5); c.stroke(); }
     c.restore();
   }
+  // keep the lowest barbs from hanging into the time labels / the 10-m wind panel below
+  c.save(); if (SFC_H) { c.beginPath(); c.rect(0, 0, o.W, Y1 + 1); c.clip(); }
   times.forEach((t, i) => {
     const ms = t.getTime(); if (ms < tB0 || ms > tB1 || t.getUTCHours() % bStep !== 0) return;
     const x = X0 + (X1 - X0) * (ms - tB0) / (tB1 - tB0);
     L.forEach(p => { const s = d.hourly[`wind_speed_${p}hPa`][i], dr = d.hourly[`wind_direction_${p}hPa`][i]; if (s == null || dr == null) return; barb(x, yOfP(p), s, dr); });
   });
+  c.restore();
   // frame & axes
   // present-time marker
   const tS = T[0].getTime(), tE = T[nT - 1].getTime(), tNow = Date.now();
