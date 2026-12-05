@@ -192,3 +192,11 @@ def live_preview(out, browser):
         finally:
             page.close()
     return "; ".join(notes)
+
+
+def live_check(out, browser=None):
+    t = get("https://astromet.github.io/ksc-meteograms/meteogram.js?x=" + str(int(now_utc().timestamp())), tries=2).text
+    h = get("https://astromet.github.io/ksc-meteograms/?x=" + str(int(now_utc().timestamp())), tries=2).text
+    r = f"sfcPanel in live js: {'sfcPanel' in t}; page loads v=20261205a: {'20261205a' in h}"
+    (out / "check.txt").write_text(r)
+    return r
