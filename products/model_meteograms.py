@@ -149,25 +149,21 @@ def build(out, browser):
 
 
 
+
 def probe(out, browser=None):
     import re
     t = now_utc()
     lines = []
-    for u in (f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/catalog.html",
-              f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/catalog.html",
-              "https://mesonet.agron.iastate.edu/api/1/nws/bufkit.json?station=KXMR&model=NAM&runtime=" + f"{t:%Y-%m-%d}T06:00:00Z",
-              "https://mesonet.agron.iastate.edu/api/1/docs"):
-        try:
-            txt = get(u, tries=1, timeout=40).text
-            body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt))
-            lines.append(f"{u}: OK | {body[:1500]}")
-        except Exception as e:  # noqa: BLE001
-            msg = str(e)
-            try:
-                import requests
-                r = requests.get(u, timeout=40); msg += " | " + r.text[:600]
-            except Exception:  # noqa: BLE001
-                pass
-            lines.append(f"{u}: FAILED {msg}")
+    cat = get(f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/rrfs/catalog.html", tries=1, timeout=40).text
+    names = re.findall(r"([A-Za-z0-9_]*xmr[A-Za-z0-9_.]*)", cat, re.I)
+    lines.append(f"rrfs xmr files: {sorted(set(names))}; total entries {cat.count('.buf')}; sample {re.findall(r'>([a-z0-9_]+\.buf)<', cat)[:5]}")
+    for n in sorted(set(names))[:1]:
+        u = f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/06/rrfs/{n}"
+        txt = get(u, tries=1, timeout=60).text
+        (out / "rrfs_sample.buf").write_text(txt)
+        lines.append(f"{u}: {len(txt)} chars")
+        i = txt.find("STN YYMMDD")
+        lines.append("SFC: " + txt[i:i+900] if i >= 0 else "no surface section")
+        lines.append("HEAD: " + txt[:900])
     (out / "probe.txt").write_text("\n".join(lines))
     return "\n".join(lines)
