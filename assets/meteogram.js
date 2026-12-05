@@ -216,7 +216,7 @@ async function buildMeteogram(opts) {
   c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = 'bold 19px Arial'; c.fillStyle = '#000';
   c.fillText(`${M.label} ${rs}  |  ${o.site} ${o.name}  |  ${o.days % 1 ? Math.round(o.days * 24) + '-Hour' : o.days + '-Day'} Time-Height Section`, X0, 26);
   c.font = '13px Arial'; c.fillStyle = '#333';
-  c.fillText(`Grid point ${d.latitude.toFixed(2)}N ${Math.abs(d.longitude).toFixed(2)}W  •  Times UTC  •  Data: ${M.src} via Open-Meteo`, X0, 46);
+  c.fillText(`Grid point ${d.latitude.toFixed(2)}N ${Math.abs(d.longitude).toFixed(2)}W  •  Times UTC  •  Data: ${M.src}${M.api ? ' via Open-Meteo' : ''}`, X0, 46);
   // legend (right of title)
   let lx = X1 - 560; const ly = 34;
   const sw = (fill, label) => { c.fillStyle = fill; c.fillRect(lx, ly - 10, 16, 12); c.strokeStyle = '#1d5a26'; c.lineWidth = 1; c.strokeRect(lx, ly - 10, 16, 12); c.fillStyle = '#000'; c.font = '12px Arial'; c.fillText(label, lx + 20, ly); lx += 20 + c.measureText(label).width + 12; };
