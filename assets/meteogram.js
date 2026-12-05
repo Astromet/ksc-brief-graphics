@@ -2,15 +2,23 @@
 const pad2 = n => String(n).padStart(2, '0');
 async function buildMeteogram(opts) {
   const o = Object.assign({ lat: 28.4676, lon: -80.5668, site: 'KXMR', name: 'Cape Canaveral SFS', days: 7, W: 1600, H: 900, model: 'gfs' }, opts || {});
-  const M = o.model === 'ecmwf'
-    ? { label: 'ECMWF', api: 'ecmwf', mdl: 'ecmwf_ifs025', meta: 'ecmwf_ifs025', src: 'ECMWF IFS 0.25° open data', L: [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150] }
-    : { label: 'GFS', api: 'gfs', mdl: 'gfs_global', meta: 'ncep_gfs025', src: 'NOAA GFS 0.25°', L: [1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150] };
+  const GFS_L = [1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150];
+  const MODELS = {
+    gfs: { label: 'GFS', api: 'gfs', mdl: 'gfs_global', meta: 'ncep_gfs025', src: 'NOAA GFS 0.25°', L: GFS_L },
+    ecmwf: { label: 'ECMWF', api: 'ecmwf', mdl: 'ecmwf_ifs025', meta: 'ecmwf_ifs025', src: 'ECMWF IFS 0.25° open data', L: [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150] },
+    ukmet: { label: 'UKMET', api: 'forecast', mdl: 'ukmo_global_deterministic_10km', meta: 'ukmo_global_deterministic_10km', src: 'Met Office Global 10 km', L: GFS_L },
+    // NAM profile is handed in (opts.data, from the NAM 12 km BUFKIT file); its 10-m wind and
+    // gust come from Open-Meteo's NAM CONUS
+    nam: { label: 'NAM', api: 'gfs', mdl: 'ncep_nam_conus', meta: 'ncep_nam_conus', src: 'NAM 12 km BUFKIT (Iowa State) • 10-m wind: NAM CONUS via Open-Meteo', L: GFS_L },
+  };
+  const M = MODELS[o.model] || MODELS.gfs;
+  if (o.levels) M.L = o.levels;
   const L = M.L;
   const ISO = [5, -5, -10, -15, -20];
   const V = ['temperature', 'relative_humidity', 'wind_speed', 'wind_direction', 'geopotential_height'];
   const hourly = V.flatMap(v => L.map(l => `${v}_${l}hPa`)).join(',') + ',wind_speed_10m,wind_gusts_10m';
   const url = `https://api.open-meteo.com/v1/${M.api}?latitude=${o.lat}&longitude=${o.lon}&hourly=${hourly}&models=${M.mdl}&forecast_days=${o.days + 1}&wind_speed_unit=kn&timezone=GMT`;
-  let d = null, lastErr = '';
+  let d = o.data || null, lastErr = '';
   for (let k = 0; k < 4 && !d; k++) {
     if (k) await new Promise(r => setTimeout(r, 10000 * k));
     try {
@@ -22,8 +30,8 @@ async function buildMeteogram(opts) {
   }
   if (!d) throw new Error(`Open-Meteo ${M.api} failed after retries - ${lastErr}`);
   if (d.error) throw new Error(d.reason || 'Open-Meteo error');
-  let run = null;
-  try { const ac2 = new AbortController(); setTimeout(() => ac2.abort(), 30000); const m = await fetch(`https://api.open-meteo.com/data/${M.meta}/static/meta.json`, {signal: ac2.signal}).then(r => r.json()); run = new Date(m.last_run_initialisation_time * 1000); } catch (e) {}
+  let run = o.run ? new Date(o.run) : null;
+  if (!run) try { const ac2 = new AbortController(); setTimeout(() => ac2.abort(), 30000); const m = await fetch(`https://api.open-meteo.com/data/${M.meta}/static/meta.json`, {signal: ac2.signal}).then(r => r.json()); run = new Date(m.last_run_initialisation_time * 1000); } catch (e) {}
   // 3-hourly from run time (or start of day) for `days` days
   const times = d.hourly.time.map(t => new Date(t + ':00Z'));
   const t0 = run ? run.getTime() : times[0].getTime();
@@ -207,7 +215,7 @@ async function buildMeteogram(opts) {
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const rs = run ? `${pad(run.getUTCHours())}Z ${pad(run.getUTCDate())} ${mon[run.getUTCMonth()]} ${run.getUTCFullYear()}` : 'latest run';
   c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = 'bold 19px Arial'; c.fillStyle = '#000';
-  c.fillText(`${M.label} ${rs}  |  ${o.site} ${o.name}  |  ${o.days}-Day Time-Height Section`, X0, 26);
+  c.fillText(`${M.label} ${rs}  |  ${o.site} ${o.name}  |  ${o.days % 1 ? Math.round(o.days * 24) + '-Hour' : o.days + '-Day'} Time-Height Section`, X0, 26);
   c.font = '13px Arial'; c.fillStyle = '#333';
   c.fillText(`Grid point ${d.latitude.toFixed(2)}N ${Math.abs(d.longitude).toFixed(2)}W  •  Times UTC  •  Data: ${M.src} via Open-Meteo`, X0, 46);
   // legend (right of title)
@@ -217,15 +225,23 @@ async function buildMeteogram(opts) {
   c.strokeStyle = '#d7191c'; c.setLineDash([7, 5]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 24, ly - 4); c.stroke(); c.setLineDash([]); c.fillStyle = '#000'; c.fillText('+5 to -20 °C', lx + 28, ly); lx += 28 + c.measureText('+5 to -20 °C').width + 12;
   c.strokeStyle = '#1f3fd6'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 24, ly - 4); c.stroke(); c.fillStyle = '#000'; c.fillText('0°C', lx + 28, ly); lx += 28 + c.measureText('0°C').width + 14;
   for (const [col, lab] of [['#111', '<20'], ['#f07800', '20-39'], ['#c8102e', '40-59'], ['#7b2fbe', '60+ kt']]) { c.fillStyle = col; c.font = 'bold 12px Arial'; c.fillText(lab, lx, ly); lx += c.measureText(lab).width + 8; }
+  let sfc = null;
+  if (SFC_H && !(d.hourly.wind_speed_10m)) {  // profile came from elsewhere: fetch the 10-m wind on its own
+    try {
+      const ac3 = new AbortController(); setTimeout(() => ac3.abort(), 60000);
+      sfc = await fetch(`https://api.open-meteo.com/v1/${M.api}?latitude=${o.lat}&longitude=${o.lon}&hourly=wind_speed_10m,wind_gusts_10m&models=${M.mdl}&forecast_days=${Math.ceil(o.days) + 1}&wind_speed_unit=kn&timezone=GMT`, {signal: ac3.signal}).then(r => r.json());
+      if (sfc.error || !sfc.hourly) sfc = { hourly: { time: [] } };
+    } catch (e) { sfc = { hourly: { time: [] } }; }
+  }
   if (SFC_H) sfcPanel();
   return { canvas: cv, run, url };
 
   // --- 10-m wind speed (line) and gusts (+) from the same model run, in knots ---
   function sfcPanel() {
-    const ws = d.hourly.wind_speed_10m || [], wg = d.hourly.wind_gusts_10m || [];
     const xT = ms => X0 + (X1 - X0) * (ms - tS) / (tE - tS);
     const pts = [];
-    times.forEach((t, i) => { const ms = t.getTime(); if (ms < tS || ms > tE) return; pts.push([ms, ws[i], wg[i]]); });
+    const S = sfc || d;
+    S.hourly.time.forEach((tt, i) => { const ms = new Date(tt + ':00Z').getTime(); if (ms < tS || ms > tE) return; pts.push([ms, (S.hourly.wind_speed_10m || [])[i], (S.hourly.wind_gusts_10m || [])[i]]); });
     const vmax = Math.max(10, ...pts.map(p => Math.max(p[1] ?? 0, p[2] ?? 0)));
     const top = Math.ceil((vmax + 2) / 5) * 5;
     const yV = v => P1 - (P1 - P0) * v / top;
