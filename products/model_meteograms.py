@@ -145,3 +145,18 @@ def build(out, browser):
     meta["built"] = now_utc().isoformat()
     (out / "kxmr_meteograms.json").write_text(json.dumps(meta, indent=1))
     return "; ".join(notes)
+
+
+def probe(out):
+    import re
+    t = now_utc()
+    lines = []
+    for hh in ("00", "06", "12"):
+        u = f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/{hh}/nam/"
+        try:
+            txt = get(u, tries=1, timeout=40).text
+            lines.append(f"{u}: {len(txt)} chars; xmr: {sorted(set(re.findall(r'[A-Za-z0-9_]*xmr[A-Za-z0-9_.]*', txt, re.I)))[:10]}; sample: {re.findall(r'href=\"([^\"]+)\"', txt)[5:12]}")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"{u}: FAILED {e}")
+    (out / "probe.txt").write_text("\n".join(lines))
+    return "\n".join(lines)
