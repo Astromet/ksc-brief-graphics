@@ -1,7 +1,9 @@
-"""KXMR time-height meteograms for the model-comparison page (GFS, ECMWF, UKMET, NAM), drawn
+"""KXMR time-height meteograms for the model-comparison page (GFS, ECMWF, UKMET, RRFS), drawn
 with the deck's renderer (assets/meteogram.js), each with its 10-m wind speed/gust panel.
-GFS/ECMWF/UKMET profiles come from Open-Meteo; the NAM profile from the NAM 12 km BUFKIT file
-for KXMR on the Iowa State archive, interpolated to the same pressure levels."""
+GFS/ECMWF/UKMET come from Open-Meteo. RRFS (which replaced the NAM in Nov 2026; NAM BUFKIT
+files are no longer produced) comes from the RRFS BUFKIT file for XMR on the Iowa State
+archive: its profile interpolated to the same pressure levels, its 10-m wind from the
+BUFKIT surface section (which carries no gust)."""
 import base64
 import datetime as dt
 import io
@@ -14,7 +16,7 @@ from .browser_products import all_launches
 from .common import ASSETS, get, now_utc
 
 LEVELS = [1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150]
-BUFKIT = "https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/{t:%H}/nam/nam_kxmr.buf"
+BUFKIT = "https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/{t:%H}/rrfs/rrfs_xmr.buf"
 
 
 def _rh(t, td):
@@ -57,7 +59,25 @@ def parse_bufkit(text):
         if ln.startswith("STN") and "YYMMDD/HHMM" in ln:
             break  # surface section
         i += 1
-    return lat, lon, out
+    # surface section: header names over several lines, then records of that many values
+    sfc = {}
+    if i < len(lines):
+        names, j = [], i
+        while j < len(lines) and not (lines[j].split() and lines[j].split()[0].isdigit()):
+            names += lines[j].split()
+            j += 1
+        vals = " ".join(lines[j:]).split()
+        n = len(names)
+        for k in range(0, len(vals) - n + 1, n):
+            rec = dict(zip(names, vals[k:k + n]))
+            try:
+                tv = dt.datetime.strptime(rec["YYMMDD/HHMM"], "%y%m%d/%H%M").replace(tzinfo=dt.timezone.utc)
+                u, v = float(rec["UWND"]), float(rec["VWND"])
+                if u > -9000 and v > -9000:
+                    sfc[tv] = math.hypot(u, v) * 1.943844  # m/s -> kt
+            except (KeyError, ValueError):
+                pass
+    return lat, lon, out, sfc
 
 
 def _interp(prof, p, k):
@@ -73,22 +93,24 @@ def _interp(prof, p, k):
     return None
 
 
-def nam_data():
-    """Latest NAM BUFKIT run for KXMR -> (Open-Meteo-shaped data, run time)."""
+def rrfs_data():
+    """Latest 84-h (00/06/12/18Z) RRFS BUFKIT run for XMR -> (Open-Meteo-shaped data, run time)."""
     t = now_utc().replace(minute=0, second=0, microsecond=0)
     t = t.replace(hour=t.hour - t.hour % 6)
     for _ in range(4):
         try:
             text = get(BUFKIT.format(t=t), tries=2, timeout=60).text
-            lat, lon, snd = parse_bufkit(text)
+            lat, lon, snd, sfc = parse_bufkit(text)
             if len(snd) > 20:
                 break
         except Exception:  # noqa: BLE001
             pass
         t -= dt.timedelta(hours=6)
     else:
-        raise RuntimeError("no NAM BUFKIT file for KXMR in the last 24 h")
+        raise RuntimeError("no RRFS BUFKIT file for XMR in the last 24 h")
     H = {"time": [f"{v:%Y-%m-%dT%H:%M}" for v, _ in snd]}
+    H["wind_speed_10m"] = [sfc.get(v) for v, _ in snd]
+    H["wind_gusts_10m"] = [None for _ in snd]
     for p in LEVELS:
         for key in ("temperature", "relative_humidity", "wind_speed", "wind_direction", "geopotential_height"):
             H[f"{key}_{p}hPa"] = []
@@ -120,10 +142,10 @@ def build(out, browser):
     notes, meta = [], {}
     jobs = [("gfs", {}), ("ecmwf", {}), ("ukmet", {})]
     try:
-        nd, nrun = nam_data()
-        jobs.append(("nam", {"data": nd, "run": nrun.isoformat(), "days": 3.5}))
+        rd, rrun = rrfs_data()
+        jobs.append(("rrfs", {"data": rd, "run": rrun.isoformat(), "days": 3.5}))
     except Exception as e:  # noqa: BLE001
-        notes.append(f"NAM failed ({e})")
+        notes.append(f"RRFS failed ({e})")
     for model, extra in jobs:
         page = browser.new_page()
         page.set_default_timeout(400000)
@@ -149,21 +171,3 @@ def build(out, browser):
 
 
 
-
-def probe(out, browser=None):
-    import re
-    t = now_utc()
-    lines = []
-    cat = get(f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/rrfs/catalog.html", tries=1, timeout=40).text
-    names = re.findall(r"([A-Za-z0-9_]*xmr[A-Za-z0-9_.]*)", cat, re.I)
-    lines.append(f"rrfs xmr files: {sorted(set(names))}; total entries {cat.count('.buf')}; sample {re.findall(r'>([a-z0-9_]+\.buf)<', cat)[:5]}")
-    for n in sorted(set(names))[:1]:
-        u = f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/06/rrfs/{n}"
-        txt = get(u, tries=1, timeout=60).text
-        (out / "rrfs_sample.buf").write_text(txt)
-        lines.append(f"{u}: {len(txt)} chars")
-        i = txt.find("STN YYMMDD")
-        lines.append("SFC: " + txt[i:i+900] if i >= 0 else "no surface section")
-        lines.append("HEAD: " + txt[:900])
-    (out / "probe.txt").write_text("\n".join(lines))
-    return "\n".join(lines)

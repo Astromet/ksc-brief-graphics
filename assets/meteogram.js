@@ -7,9 +7,8 @@ async function buildMeteogram(opts) {
     gfs: { label: 'GFS', api: 'gfs', mdl: 'gfs_global', meta: 'ncep_gfs025', src: 'NOAA GFS 0.25°', L: GFS_L },
     ecmwf: { label: 'ECMWF', api: 'ecmwf', mdl: 'ecmwf_ifs025', meta: 'ecmwf_ifs025', src: 'ECMWF IFS 0.25° open data', L: [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150] },
     ukmet: { label: 'UKMET', api: 'forecast', mdl: 'ukmo_global_deterministic_10km', meta: 'ukmo_global_deterministic_10km', src: 'Met Office Global 10 km', L: GFS_L },
-    // NAM profile is handed in (opts.data, from the NAM 12 km BUFKIT file); its 10-m wind and
-    // gust come from Open-Meteo's NAM CONUS
-    nam: { label: 'NAM', api: 'gfs', mdl: 'ncep_nam_conus', meta: 'ncep_nam_conus', src: 'NAM 12 km BUFKIT (Iowa State) • 10-m wind: NAM CONUS via Open-Meteo', L: GFS_L },
+    // RRFS profile and 10-m wind are handed in (opts.data, from the RRFS BUFKIT file for XMR)
+    rrfs: { label: 'RRFS', api: '', mdl: '', meta: '', src: 'RRFS 3 km BUFKIT (Iowa State archive)', L: GFS_L },
   };
   const M = MODELS[o.model] || MODELS.gfs;
   if (o.levels) M.L = o.levels;
@@ -280,7 +279,7 @@ async function buildMeteogram(opts) {
     // time labels under this panel too
     c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = 'bold 13px Arial';
     T.forEach((t, j) => { if (t.getUTCHours() % 12 === 0) c.fillText(`${pad(t.getUTCDate())}/${pad(t.getUTCHours())}Z`, xOf(j), P1 + 6); });
-    if (!pts.some(p => p[2] != null)) { c.fillStyle = '#666'; c.font = 'italic 13px Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('(no gust data from this model)', X0 + 8, P0 + 6); }
+    if (!pts.some(p => p[2] != null)) { c.fillStyle = '#666'; c.font = 'italic 13px Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('(no gust in this model\u2019s data)', X0 + 8, P0 + 6); }
     c.restore();
   }
 }
