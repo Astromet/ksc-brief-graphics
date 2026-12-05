@@ -148,21 +148,26 @@ def build(out, browser):
 
 
 
+
 def probe(out, browser=None):
     import re
     t = now_utc()
     lines = []
     for u in (f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/catalog.html",
-              f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/nam/catalog.html",
-              "https://mtarchive.geol.iastate.edu/2026/11/02/bufkit/12/nam/nam_kxmr.buf",
-              f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/06/nam/nam_kxmr.buf",
-              "https://mesonet.agron.iastate.edu/api/1/nws/bufkit.json?station=KXMR&model=NAM",
-              "https://www.meteo.psu.edu/bufkit/data/NAM/nam_kxmr.buf",
-              "https://www.meteo.psu.edu/bufkit/data/NAM/latest/nam_kxmr.buf"):
+              f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/catalog.html",
+              "https://mesonet.agron.iastate.edu/api/1/nws/bufkit.json?station=KXMR&model=NAM&runtime=" + f"{t:%Y-%m-%d}T06:00:00Z",
+              "https://mesonet.agron.iastate.edu/api/1/docs"):
         try:
             txt = get(u, tries=1, timeout=40).text
-            lines.append(f"{u}: OK {len(txt)} chars | " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt[:700])))
+            body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt))
+            lines.append(f"{u}: OK | {body[:1500]}")
         except Exception as e:  # noqa: BLE001
-            lines.append(f"{u}: FAILED {e}")
+            msg = str(e)
+            try:
+                import requests
+                r = requests.get(u, timeout=40); msg += " | " + r.text[:600]
+            except Exception:  # noqa: BLE001
+                pass
+            lines.append(f"{u}: FAILED {msg}")
     (out / "probe.txt").write_text("\n".join(lines))
     return "\n".join(lines)
