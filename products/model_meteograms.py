@@ -47,7 +47,7 @@ def parse_bufkit(text):
             while j < len(lines) and not lines[j].strip()[:1].isdigit() and not lines[j].strip().startswith("-"):
                 j += 1  # rest of the column-name header
             vals = []
-            while j < len(lines) and lines[j].strip() and not lines[j].strip().startswith("STID"):
+            while j < len(lines) and lines[j].strip() and not lines[j].strip()[0].isalpha():
                 vals += [float(v) for v in lines[j].split()]
                 j += 1
             n = len(params)
