@@ -147,7 +147,7 @@ def build(out, browser):
     return "; ".join(notes)
 
 
-def probe(out):
+def probe(out, browser=None):
     import re
     t = now_utc()
     lines = []
