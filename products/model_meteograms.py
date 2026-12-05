@@ -147,15 +147,21 @@ def build(out, browser):
     return "; ".join(notes)
 
 
+
 def probe(out, browser=None):
     import re
     t = now_utc()
     lines = []
-    for hh in ("00", "06", "12"):
-        u = f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/{hh}/nam/"
+    for u in (f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/catalog.html",
+              f"https://mtarchive.geol.iastate.edu/thredds/catalog/mtarchive/{t:%Y/%m/%d}/bufkit/06/nam/catalog.html",
+              "https://mtarchive.geol.iastate.edu/2026/11/02/bufkit/12/nam/nam_kxmr.buf",
+              f"https://mtarchive.geol.iastate.edu/{t:%Y/%m/%d}/bufkit/06/nam/nam_kxmr.buf",
+              "https://mesonet.agron.iastate.edu/api/1/nws/bufkit.json?station=KXMR&model=NAM",
+              "https://www.meteo.psu.edu/bufkit/data/NAM/nam_kxmr.buf",
+              "https://www.meteo.psu.edu/bufkit/data/NAM/latest/nam_kxmr.buf"):
         try:
             txt = get(u, tries=1, timeout=40).text
-            lines.append(f"{u}: {len(txt)} chars; xmr: {sorted(set(re.findall(r'[A-Za-z0-9_]*xmr[A-Za-z0-9_.]*', txt, re.I)))[:10]}; sample: {re.findall(r'href=\"([^\"]+)\"', txt)[5:12]}")
+            lines.append(f"{u}: OK {len(txt)} chars | " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt[:700])))
         except Exception as e:  # noqa: BLE001
             lines.append(f"{u}: FAILED {e}")
     (out / "probe.txt").write_text("\n".join(lines))
