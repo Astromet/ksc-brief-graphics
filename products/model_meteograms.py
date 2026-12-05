@@ -171,3 +171,24 @@ def build(out, browser):
 
 
 
+
+
+def live_preview(out, browser):
+    """Preview: the live dashboard's renderer from its wind-panel branch, every model."""
+    js = get("https://raw.githubusercontent.com/Astromet/ksc-meteograms/wind-panel/meteogram.js", tries=2).text
+    notes = []
+    for m in ("gfs", "ecmwf", "ukmo", "icon", "gem", "rrfs", "hrrr"):
+        page = browser.new_page()
+        page.set_default_timeout(400000)
+        try:
+            page.set_content("<html><body></body></html>")
+            page.add_script_tag(content=js)
+            res = page.evaluate("""async (m) => { const r = await buildMeteogram({model: m, W: 1600, H: 889});
+                                   return r.canvas.toDataURL('image/png'); }""", m)
+            Image.open(io.BytesIO(base64.b64decode(res.split(",", 1)[1]))).convert("RGB").save(out / f"live_{m}.png", optimize=True)
+            notes.append(m)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"{m} failed ({str(e)[:160]})")
+        finally:
+            page.close()
+    return "; ".join(notes)
