@@ -1,0 +1,20 @@
+subject=C=CA, O=Entrust Limited, CN=Entrust OV TLS Issuing RSA CA 2
+issuer=C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication Root R46
+notBefore=Dec 11 00:00:00 2024 GMT
+notAfter=Dec 10 23:59:59 2027 GMT
+sha256 Fingerprint=1F:92:7F:37:47:03:06:AF:C3:01:8A:B0:49:E6:BE:1D:3C:0A:3A:45:CA:20:7F:64:F5:32:51:2B:A9:69:EB:94
+int.pem: OK
+leaf.pem: OK
+requests with bundle: 200 62892
+++ python -c 'import certifi;print(certifi.where())'
++ CA=/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/certifi/cacert.pem
++ curl -fsS -o int.der http://crt.sectigo.com/EntrustOVTLSIssuingRSACA2.crt
++ openssl x509 -inform DER -in int.der -out int.pem
++ openssl x509 -in int.pem -noout -subject -issuer -dates -fingerprint -sha256
++ openssl verify -CAfile /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/certifi/cacert.pem int.pem
++ cat /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/certifi/cacert.pem int.pem
++ echo
++ openssl s_client -connect kscweather.ksc.nasa.gov:443 -servername kscweather.ksc.nasa.gov
++ openssl x509 -out leaf.pem
++ openssl verify -CAfile /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/certifi/cacert.pem -untrusted int.pem leaf.pem
++ python -c 'import requests;r=requests.get('\''https://kscweather.ksc.nasa.gov/wxarchive/Rainfall/Past24hr'\'',verify='\''bundle.pem'\'',timeout=60);print('\''requests with bundle:'\'',r.status_code,len(r.text))'
