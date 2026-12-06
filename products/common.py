@@ -25,10 +25,33 @@ def font(size, bold=False):
     return ImageFont.load_default(size)
 
 
+# Hosts whose servers send an incomplete certificate chain (browsers fill the gap via the
+# certificate's AIA link; requests does not). For these we verify against certifi's roots
+# plus the missing intermediate, kept in assets/certs (checked to chain to a certifi root).
+#  - kscweather.ksc.nasa.gov: since its Nov 2026 renewal it omits "Entrust OV TLS Issuing
+#    RSA CA 2" (issued by Sectigo Public Server Authentication Root R46; valid to Dec 2027).
+INCOMPLETE_CHAIN = {"kscweather.ksc.nasa.gov": "entrust_ov_tls_issuing_rsa_ca2.pem"}
+_bundles = {}
+
+
+def _ca_bundle(host):
+    if host not in _bundles:
+        import certifi
+        import tempfile
+        f = tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False)
+        f.write(Path(certifi.where()).read_text() + "\n" + (ASSETS / "certs" / INCOMPLETE_CHAIN[host]).read_text())
+        f.close()
+        _bundles[host] = f.name
+    return _bundles[host]
+
+
 def get(url, tries=3, timeout=60, **kw):
     last = None
     for i in range(tries):
         try:
+            host = url.split("/")[2].split(":")[0] if "://" in url else ""
+            if host in INCOMPLETE_CHAIN and "verify" not in kw:
+                kw["verify"] = _ca_bundle(host)
             r = requests.get(url, headers=UA, timeout=timeout, **kw)
             if r.status_code == 200:
                 return r
