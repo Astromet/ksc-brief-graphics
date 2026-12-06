@@ -8,7 +8,7 @@ import re
 
 import requests
 
-from .common import UA, now_utc
+from .common import UA, _ca_bundle, now_utc
 
 BASE = "https://kscweather.ksc.nasa.gov"
 FORM = BASE + "/wxarchive/WeatherTower"
@@ -55,6 +55,7 @@ def build(out):
     end = now_utc().replace(second=0, microsecond=0)
     start = end - dt.timedelta(hours=24)
     s = requests.Session()
+    s.verify = _ca_bundle("kscweather.ksc.nasa.gov")  # server omits its intermediate certificate
     s.headers.update(UA)
     page = s.get(FORM, timeout=60)
     page.raise_for_status()
