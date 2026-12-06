@@ -1,0 +1,94 @@
+{
+  "satellite": {
+    "ok": true,
+    "updated": "2026-12-06 16:07Z",
+    "note": "25 frames 1401-1601Z"
+  },
+  "nws_lead": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "https://www.weather.gov/images/mlb/graphicast/small3.png"
+  },
+  "precip_ltg_climo": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "x=1169 for 2026-12-06"
+  },
+  "tc_activity": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "x=724 for 2026-12-06"
+  },
+  "tc_origin": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "https://www.nhc.noaa.gov/climo/images/dec_1_10.png"
+  },
+  "meteograms": {
+    "ok": true,
+    "updated": "2026-12-06 16:09Z",
+    "note": "0 launches (0 KSCVC, 0 LL2) + gfs + ecmwf"
+  },
+  "sounding_climo": {
+    "ok": true,
+    "updated": "2026-12-06 16:09Z",
+    "note": "Dec 06 (12Z): 0.20 0.33 0.54 0.75 1.03 0.90 1.31 1.54 1.85 2.01"
+  },
+  "tpw": {
+    "ok": true,
+    "updated": "2026-12-06 16:09Z",
+    "note": "TPWViewer 36 frames; Latest MIMIC 1500 UTC 6 Dec, 1 h old. HRRR 14Z tail to 0300 UTC 7 Dec"
+  },
+  "refs": {
+    "ok": true,
+    "updated": "2026-12-06 16:10Z",
+    "note": "cycle 06/12Z F06; data responses {200: 1387, 504: 2}; ['error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing', 'retry RRFS Ctl -12h', 'error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing']"
+  },
+  "deck": {
+    "ok": true,
+    "updated": "2026-12-06 16:19Z",
+    "note": "43 pictures refreshed (4 loops newest-first); GFS 06/06Z run; 8 GFS maps drawn; peak wind M, temps M/M \u00b0F, rain M, PW 1.46 in, MLB normal 75/57 \u00b0F, records 90 \u00b0F (1942) / 34 \u00b0F (1968), sun 7:01 AM EST-5:27 PM EST"
+  },
+  "nhc_7day": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "no areas outlined"
+  },
+  "ksc_peak_wind": {
+    "ok": false,
+    "tried": "2026-12-06 16:08Z",
+    "error": "SSLError: HTTPSConnectionPool(host='kscweather.ksc.nasa.gov', port=443): Max retries exceeded with url: /wxarchive/WeatherTower (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)')))",
+    "updated": "2026-12-03 17:56Z"
+  },
+  "ksc_rain": {
+    "ok": false,
+    "tried": "2026-12-06 16:08Z",
+    "error": "SSLError: HTTPSConnectionPool(host='kscweather.ksc.nasa.gov', port=443): Max retries exceeded with url: /wxarchive/Rainfall/Past24hr (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)')))",
+    "updated": "2026-12-03 17:56Z"
+  },
+  "ksc_sounding": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "Early AM synoptic: PW 37 mm = 1.46 in [Early AM synoptic 06/1200Z, Afternoon 06/0000Z, Mission support 06/1115Z]; climo chart star at 1.46 in"
+  },
+  "mlb_normals": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "normal 75/57 F (CLI issued 227 AM EST SUN DEC 06 2026)"
+  },
+  "tpw_backup": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "38 frames, 852x470; map x 54-900, cut 124-830"
+  },
+  "hrrr_cref": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "HRRR 06/14Z run, F02/05/08/11"
+  },
+  "rrfs_cref": {
+    "ok": true,
+    "updated": "2026-12-06 16:08Z",
+    "note": "RRFS 06/12Z run, F04/07/10/13"
+  }
+}

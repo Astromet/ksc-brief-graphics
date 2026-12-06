@@ -1,0 +1,17 @@
+{
+ "for": "today",
+ "normal_hi": 75,
+ "normal_lo": 57,
+ "issued": "227 AM EST SUN DEC 06 2026",
+ "rec_hi": 90,
+ "rec_hi_years": [
+  "1942"
+ ],
+ "rec_lo": 34,
+ "rec_lo_years": [
+  "1968"
+ ],
+ "sunrise": "7:01 AM EST",
+ "sunset": "5:27 PM EST",
+ "updated": "2026-12-06 16:08Z"
+}
