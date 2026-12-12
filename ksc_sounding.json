@@ -1,0 +1,21 @@
+{
+ "updated": "2026-12-12 12:41Z",
+ "source": "Mission support",
+ "url": "https://www.weather.gov/images/smg/KSCSNDG.GIF",
+ "source_modified": "Sat, 12 Dec 2026 12:40:15 GMT",
+ "seen": {
+  "Early AM synoptic": {
+   "hash": "1846a67be9ddfc8b",
+   "first_seen": "2026-12-11T14:08Z"
+  },
+  "Afternoon": {
+   "hash": "2b2fdc53333a783c",
+   "first_seen": "2026-12-12T02:08Z"
+  },
+  "Mission support": {
+   "hash": "db7134b83bead994",
+   "first_seen": "2026-12-12T12:26Z"
+  }
+ },
+ "obs_time": "2026-12-12T12:26Z"
+}
