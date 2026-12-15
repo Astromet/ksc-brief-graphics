@@ -296,7 +296,7 @@ def _read(name, url, seen, now):
         if name in NOMINAL_HOUR:
             r["mm"], r["row"], hhmm = read_routine(im)
             hour = int(hhmm[:2]) if hhmm else NOMINAL_HOUR[name]
-            r["t"] = _launch_before(first + dt.timedelta(hours=2), hour)  # may post just before the hour
+            r["t"] = _launch_before(first + dt.timedelta(minutes=45), hour)  # may post just before the hour
             if hhmm:
                 r["t"] = r["t"].replace(minute=int(hhmm[2:]))
         else:
