@@ -52,8 +52,12 @@ def _tpw_viewer(out, browser):
         page.wait_for_timeout(3000)
         info = re.search(r"Latest MIMIC[^\n]*", page.inner_text("body"))
         m = re.search(r"(\d+)\s*h old", info.group(0)) if info else None
+        # stale MIMIC obs: keep this view (the CIMSS backup is the same MIMIC data, just as
+        # old, and global) but say so on every frame
+        stale = None
         if m and int(m.group(1)) > MAX_OBS_AGE_H:
-            raise RuntimeError(f"TPWViewer data stale: {info.group(0)}")
+            when = re.search(r"Latest MIMIC\s+(\d{4} UTC \d+ \w+)", info.group(0))
+            stale = f"MIMIC STALE: last obs {when.group(1) if when else m.group(1) + ' h ago'}"
         if "KSC" not in page.inner_text("#marks"):
             raise RuntimeError("KSC marker not applied")
         # pause playback
@@ -86,10 +90,18 @@ def _tpw_viewer(out, browser):
             fr = Image.open(io.BytesIO(png)).convert("RGB")
             if band[2] > band[0] and band[3] > 0:
                 ImageDraw.Draw(fr).rectangle(band, fill=fr.getpixel((band[0], 2)))
-            frames.append(fr.resize((OUT_W, OUT_H), Image.LANCZOS))
+            fr = fr.resize((OUT_W, OUT_H), Image.LANCZOS)
+            if stale:
+                d = ImageDraw.Draw(fr)
+                fs = font(15, bold=True)
+                l, t, r, b = d.textbbox((0, 0), stale, font=fs)
+                x, y = OUT_W - (r - l) - 12, 34
+                d.rectangle((x - 6, y - 3, x + (r - l) + 6, y + (b - t) + 7), fill=(200, 0, 0))
+                d.text((x - l, y - t + 2), stale, font=fs, fill=(255, 255, 255))
+            frames.append(fr)
             page.click("#next")
         _save_gif(frames, out / "tpw_loop.gif")
-        return f"TPWViewer {n} frames; {info.group(0) if info else ''}"
+        return f"TPWViewer {n} frames; {info.group(0) if info else ''}" + (" [stale banner]" if stale else "")
     finally:
         ctx.close()
 
