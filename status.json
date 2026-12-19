@@ -1,0 +1,92 @@
+{
+  "satellite": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "25 frames 1946-2146Z"
+  },
+  "nws_lead": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "https://www.weather.gov/images/mlb/graphicast/3.png"
+  },
+  "precip_ltg_climo": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "x=1212 for 2026-12-19"
+  },
+  "tc_activity": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "x=761 for 2026-12-19"
+  },
+  "tc_origin": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "https://www.nhc.noaa.gov/climo/images/dec_11_20.png"
+  },
+  "nhc_7day": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "no areas outlined"
+  },
+  "ksc_peak_wind": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "25 KT at 0313 NE  SW 492 ft 12/19/2026 09:35:00 (9903 reports); max/min 67/56 F"
+  },
+  "ksc_rain": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "0.30\" at gauge 14 (21 KSC gauges reporting)"
+  },
+  "ksc_sounding": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "Early AM synoptic: PW 32 mm = 1.26 in [Early AM synoptic 19/1200Z, Afternoon 19/0000Z, Mission support 19/1115Z]; climo chart star at 1.26 in"
+  },
+  "mlb_normals": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "normal 74/55 F (CLI issued 229 AM EST SAT DEC 19 2026)"
+  },
+  "tpw_backup": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "38 frames, 852x470; map x 54-900, cut 124-830"
+  },
+  "hrrr_cref": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "HRRR 19/16Z run, F00/03/06/09"
+  },
+  "rrfs_cref": {
+    "ok": true,
+    "updated": "2026-12-19 21:52Z",
+    "note": "RRFS 19/15Z run, F01/04/07/10"
+  },
+  "meteograms": {
+    "ok": true,
+    "updated": "2026-12-19 21:53Z",
+    "note": "1 launches (0 KSCVC, 1 LL2) + gfs + ecmwf"
+  },
+  "sounding_climo": {
+    "ok": true,
+    "updated": "2026-12-19 21:53Z",
+    "note": "Dec 19 (12Z): 0.32 0.29 0.49 0.70 0.98 0.85 1.25 1.48 1.79 1.66"
+  },
+  "tpw": {
+    "ok": true,
+    "updated": "2026-12-19 21:53Z",
+    "note": "TPWViewer 35 frames; Latest MIMIC 1800 UTC 19 Dec, 4 h old. HRRR 20Z tail to 0600 UTC 20 Dec"
+  },
+  "refs": {
+    "ok": true,
+    "updated": "2026-12-19 21:54Z",
+    "note": "cycle 19/12Z F06; data responses {200: 1731}; ['error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing', 'retry RRFS Ctl -12h', 'error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing']"
+  },
+  "deck": {
+    "ok": true,
+    "updated": "2026-12-19 22:04Z",
+    "note": "43 pictures refreshed (4 loops newest-first); GFS 19/12Z run; 8 GFS maps drawn; peak wind 25 KT, temps 67/56 \u00b0F, rain 0.30, PW 1.26 in, MLB normal 74/55 \u00b0F, records 86 \u00b0F (2021) / 32 \u00b0F (1981), sun 7:09 AM EST-5:31 PM EST"
+  }
+}
