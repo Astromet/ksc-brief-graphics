@@ -1,0 +1,45 @@
+name: KSC 39B Exposure
+
+# Builds KSC_39B_Exposure.pptx and publishes it on its own branch (exposure-out). It never
+# touches gh-pages, so the briefing deck and its images are not affected.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ksc-39b-exposure]     # test runs while this is being built
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exposure
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # test runs publish to exposure-test, the live version to exposure-out
+      OUT_BRANCH: ${{ github.ref == 'refs/heads/main' && 'exposure-out' || 'exposure-test' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q requests==2.32.3 Pillow==11.0.0 numpy scipy -r exposure/requirements.txt
+      - name: Start from the last published forecast
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin "$OUT_BRANCH" >/dev/null; then
+            git clone -q --depth 1 -b "$OUT_BRANCH" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" prev
+            cp -r prev/. state/ && rm -rf state/.git prev
+          fi
+      - name: Build the forecast
+        run: |
+          set -o pipefail
+          python -u -m exposure.run state 2>&1 | tee run.log
+      - name: Publish
+        run: |
+          cp run.log state/run.log
+          cd state && git init -q && git checkout -q -b "$OUT_BRANCH" && git add -A
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "KSC 39B Exposure"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "$OUT_BRANCH"
