@@ -265,9 +265,10 @@ def main():
                "when the pad is inside an SPC severe risk. Gust chances may understate thunderstorm downbursts. 0% after rounding "
                "does not mean impossible. SPC hail is the daily chance of 1 inch hail within 25 miles." + warn + "\n\n" + speaker)
     notes = {
-        "changes": ("Kennedy Space Center Pad 39B. Compares the 6-hour forecasts as issued: " +
-                    (f"{prior['label']} (NBM {prior['nbm'].split()[-1]})" if prior else "no earlier forecast is on file") +
-                    f" and {label} (NBM {cycle:%HZ}). " +
+        "changes": ("Kennedy Space Center Pad 39B. " +
+                    (f"Compares the 6-hour forecasts as issued: {prior['label']} (NBM {prior['nbm'].split()[-1]}) and {label} "
+                     f"(NBM {cycle:%HZ}). " if prior else f"Issued {label} (NBM {cycle:%HZ}); no forecast from an earlier NBM "
+                     "run is on file to compare with. ") +
                     (f"Showing the 12 most important of {total} changes. " if total > 12 else "") +
                     f"All times {tz}. Not an official forecast."),
         "speaker_changes": "A change is listed when it reaches about 3°F, 4 knots or 15 percentage points in rain or lightning, "
