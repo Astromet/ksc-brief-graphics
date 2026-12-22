@@ -272,8 +272,12 @@ def rain3(nbm, prob, a, b):
     for t in need:
         e = min((k for k in prob.p if k >= t), default=None)
         hrs = [k for k in range(int(e) - 5, int(e) + 1) if k in h] if e is not None else []
-        f.append(prob.p[e] / comb(hrs) if len(hrs) == 6 and comb(hrs) > 0 else 1.0)
-    return float(min(1.0, comb(need) * min(1.0, np.mean(f))))
+        if len(hrs) == 6 and comb(hrs) > 0:
+            f.append(prob.p[e] / comb(hrs))
+    whole = prob.six(*_parent(a, b))    # a 3-hour chance cannot exceed that of its 6-hour block
+    if not f or whole is None:
+        return None
+    return float(min(whole, comb(need) * min(1.0, np.mean(f))))
 
 
 def r5(p):

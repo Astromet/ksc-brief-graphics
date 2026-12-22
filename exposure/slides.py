@@ -113,7 +113,7 @@ def build(path, tz, changes, prior_label, six, three, hazard, notes):
     prs = Presentation(Path(__file__).with_name("template.pptx"))
     prs.core_properties.title = "KSC 39B Exposure"
     groups = list(dict.fromkeys(c[0] for c in changes))
-    rows = changes or [["No significant changes", "", "", "", ""]]
+    rows = changes or [["No significant changes" if prior_label else "No earlier forecast on file", "", "", "", ""]]
     _slide(prs, ["Biggest changes", "Date", f"Time ({tz})", f"Prior ({prior_label})" if prior_label else "Prior", "Now"],
            rows, [TINT if groups and groups.index(c[0]) % 2 else WHITE for c in rows], [4.33, 2, 2, 2, 2],
            notes["changes"], notes["speaker_changes"], .52, .42, 14, {0, 4}, "Biggest changes table")

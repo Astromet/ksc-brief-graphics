@@ -29,8 +29,10 @@ jobs:
       - name: Start from the last published forecast
         run: |
           mkdir -p state
-          if git ls-remote --exit-code --heads origin "$OUT_BRANCH" >/dev/null; then
-            git clone -q --depth 1 -b "$OUT_BRANCH" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" prev
+          src="$OUT_BRANCH"     # the first live run starts from the test history
+          git ls-remote --exit-code --heads origin "$src" >/dev/null || src=exposure-test
+          if git ls-remote --exit-code --heads origin "$src" >/dev/null; then
+            git clone -q --depth 1 -b "$src" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" prev
             cp -r prev/. state/ && rm -rf state/.git prev
           fi
       - name: Build the forecast

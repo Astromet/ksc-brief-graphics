@@ -185,7 +185,8 @@ def main():
     for p in sorted((out / "history").glob("*.json")):
         j = json.loads(p.read_text())
         t = dt.datetime.fromisoformat(j["issued"].replace("Z", "+00:00"))
-        if dt.timedelta(hours=3) <= now - t <= dt.timedelta(days=4):
+        # the last forecast issued from an earlier NBM run (a rebuild of the same run is not "prior")
+        if j["nbm"] < f"{cycle:%Y-%m-%d %HZ}" and now - t <= dt.timedelta(days=4):
             prior = j
         elif now - t > dt.timedelta(days=120):
             p.unlink()
