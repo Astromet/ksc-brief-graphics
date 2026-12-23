@@ -51,10 +51,28 @@ def num(x):
     return int(m.group()) if m and "<1" not in x and x not in ("Near 0", "No outlook", "No data") else 0
 
 
+RISK = {"": "None", "MRGL": "Marginal", "SLGT": "Slight", "ENH": "Enhanced", "MDT": "Moderate", "HIGH": "High",
+        "D4-8": "Severe area", "?": "Severe risk"}
+
+
+def prior_risk(prior):
+    """{(date, time): SPC severe risk at the pad}. Forecasts saved before Dec 23, 2026 did not record it, so
+    there it is read from the 5% gust minimum and the any-severe wording ("?" = category unknown)."""
+    sev = prior.get("severe6")
+    return {(r[0], r[1]): sev[k] if sev else ("?" if "≤" in r[10] or r[7] == "5%" else "")
+            for k, r in enumerate(prior["rows6"])}
+
+
+def same_risk(a, b):
+    """True when nothing about SPC's severe risk changed. "?" and the Day 4-8 areas have no category."""
+    return bool(a) == bool(b) and (a == b or bool({"?", "D4-8"} & {a, b}))
+
+
 def biggest_changes(prior, rows):
     """At most 12 rows [name, date, time, prior, now], grouped by element, most important first."""
     old = {(r[0], r[1]): r for r in prior["rows6"]}
-    cand = []
+    risk = prior_risk(prior)
+    cand, told = [], set()
     for k, r in enumerate(rows):
         n = r["row"]
         o = old.get((n[0], n[1]))
@@ -72,8 +90,14 @@ def biggest_changes(prior, rows):
             if "No data" in (o[col], n[col]):
                 continue
             d = abs(num(o[col]) - num(n[col]))
+            if col == 10 and ("≤" in o[col]) != ("≤" in n[col]) and same_risk(risk[n[0], n[1]], r["severe"]):
+                continue                # SPC only switched from an any-severe to a hail outlook, or back
             if d >= thr:
                 cand.append((grp, name, d / thr * soon * (1.5 if grp in (3, 5) else 1), k, o[col], n[col]))
+        was, now_ = risk[n[0], n[1]], r["severe"]
+        if not same_risk(was, now_) and (r["day"], was, now_) not in told:
+            told.add((r["day"], was, now_))         # once per day, at the first block it affects
+            cand.append((5, "SPC severe risk", 3 * soon, k, RISK.get(was, was), RISK.get(now_, now_)))
         da, db = (M.DIRS.index(x[4].split()[-1]) * 22.5 for x in (o, n))
         if abs((da - db + 180) % 360 - 180) >= 67 and int(n[5]) >= 12:
             cand.append((2, "Wind Direction", 1.2 * soon, k, o[4], n[4]))
@@ -289,7 +313,8 @@ def main():
 
     # records
     rec = {"issued": f"{now:%Y-%m-%dT%H:%M:%SZ}", "label": label, "nbm": f"{cycle:%Y-%m-%d %HZ}", "year": loc.year,
-           "rows6": [r["row"] for r in six], "rows3": [r["row"] for r in three]}
+           "rows6": [r["row"] for r in six],
+           "severe6": [r["severe"] for r in six], "rows3": [r["row"] for r in three]}
     (out / "history" / f"{loc:%Y-%m-%d_%H%M}.json").write_text(json.dumps(rec, ensure_ascii=False))
     (out / "forecast.json").write_text(json.dumps(rec | {"issues": issues}, ensure_ascii=False, indent=1))
     head = slides.HEAD
