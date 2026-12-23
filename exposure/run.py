@@ -251,7 +251,8 @@ def main():
                f"Sustained = {q['s'][1]:.2f} x NBM wind + {q['s'][0]:.1f} kt, plus {q['s'][2]:.1f} kt from 18:00 to 06:00. "
                f"Peak = {q['p'][1]:.2f} x NBM gust + {q['p'][0]:.1f} kt, plus {q['p'][2]:.1f} kt from 18:00 to 06:00.", ""]
         if best[w]:
-            md += [f"Daytime highs follow NBM's {high[w]}, which has matched the towers best.", ""]
+            md += ["Daytime highs within NBM's 3-hourly data use: " + high[w] + ". (NBM's daily high often differs from "
+                   "the peak of its own 3-hourly temperatures.)", ""]
             md += ["Weighting used: " + "; ".join(f"{NAMES[j].split(' (')[0].lower()}: {x[0]}" +
                                                   (f", {x[1]}" if j < 2 else "") for j, x in enumerate(best[w])) + ".", ""]
 

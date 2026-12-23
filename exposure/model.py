@@ -239,7 +239,10 @@ def choose_high(arch, obs, width):
         print(f"{width} h daytime highs, {n}: error {score[n][0]:.2f}, lean {score[n][1]:+.2f}, n {score[n][2]};",
               "where the two differ by 3 F or more: error %.2f, lean %+.2f, n %d" % daytime(w, width, big),
               "| all lows/highs", np.round(err(w)[0][:2], 2))
-    return min(score, key=lambda n: score[n][0]), sets
+    # Halfway was best over Oct 24 - Dec 23, 2026, by little. Leave it only for a clear gain (0.1 F), so
+    # that the forecast does not jump from day to day because the method changed.
+    pick, best = "halfway to the daily high", min(score, key=lambda n: score[n][0])
+    return (best if score[best][0] < score[pick][0] - .1 else pick), sets
 
 
 def choose(rows, now):
