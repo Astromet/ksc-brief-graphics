@@ -133,7 +133,7 @@ def nbm_archive(days):
                 except ValueError:
                     return math.nan
             out.setdefault(eh(run), {}).setdefault(st, {})[eh(v)] = {
-                "TMP": f("tmp"), "WSP": f("wsp"), "GST": f("gst"), "WDR": f("wdr"), "P06": f("p06"),
+                "TMP": f("tmp"), "WSP": f("wsp"), "GST": f("gst"), "WDR": f("wdr"), "P06": f("p06"), "TXN": f("txn"),
                 "T06": f("t06_2"), "T03": f("t03")}
     return {r: d for r, d in out.items() if len(d) == 2}
 

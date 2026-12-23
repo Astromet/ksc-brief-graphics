@@ -77,7 +77,9 @@ class Obs:
 class Series:
     """Interpolated NBM for both stations. f[station][field] = {eh: value}."""
 
-    def __init__(self, f, smooth_after=None, maxes=None):
+    def __init__(self, f, smooth_after=None, maxes=None, alpha=0.0):
+        """maxes = {station: {19Z eh: NBM daily high}}. NBM's daily high can differ by several degrees from
+        the peak of its own 3-hourly temperatures; alpha (0 to 1) is how far to move toward the daily high."""
         self.h, self.v = {}, {}
         for st in ("KTTS", "KXMR"):
             for k in ("TMP", "WSP", "GST", "WDR"):
@@ -90,6 +92,17 @@ class Series:
         self.u, self.w = self.v[x, "WSP"][:n] * np.sin(r), self.v[x, "WSP"][:n] * np.cos(r)
         self.first = max(self.h[s, "TMP"][0] for s in ("KTTS", "KXMR"))
         self.last = min(self.h[s, "TMP"][-1] for s in ("KTTS", "KXMR"))
+        self.smooth_after = None
+        self.bumps = {"KTTS": [], "KXMR": []}
+        found = {"KTTS": [], "KXMR": []}
+        for st in self.bumps:
+            for m, v in (maxes or {}).get(st, {}).items():
+                day = np.arange(m - 7, m + 5.01, .5)            # 12Z to 00Z
+                if v != v or not alpha or day[0] < self.first or day[-1] > (smooth_after or self.last):
+                    continue
+                y = self.temp(day, st)
+                found[st].append((day[y.argmax()], alpha * (v - y.max())))
+        self.bumps = found
         self.smooth_after = smooth_after
         self.pch = {}
         if smooth_after:
@@ -103,6 +116,8 @@ class Series:
         y = np.interp(a, self.h[st, "TMP"], self.v[st, "TMP"])
         if self.smooth_after:
             y = np.where(a <= self.smooth_after, y, self.pch[st](np.clip(a, None, self.last)))
+        for c, d in self.bumps[st]:
+            y = y + d * np.exp(-((a - c) / 3) ** 2)
         return y
 
     def block(self, a, b, adjust=None):
@@ -128,13 +143,15 @@ class Series:
         return out
 
 
-def history(arch, obs, width):
+def history(arch, obs, width, alpha=0.0):
     """All (past forecast block, observed block) pairs out to 72 h."""
     rows, cache = [], {}
     now = obs.t[-1] if len(obs.t) else 0
     for run in sorted(arch):
         s = Series({st: {k: {t: v[k] for t, v in arch[run][st].items()} for k in ("TMP", "WSP", "GST", "WDR")}
-                    for st in arch[run]})
+                    for st in arch[run]},
+                   maxes={st: {t - 5: v["TXN"] for t, v in arch[run][st].items() if t % 24 == 0} for st in arch[run]},
+                   alpha=alpha)
         for a, b, day, i in blocks(run + 5, run + 71, width):
             if a < run + 4.9 or b > min(s.last, now) + .01:
                 continue
@@ -199,6 +216,30 @@ def err(pairs, since=None):
     """Mean absolute error and bias (forecast minus observed) for low, high, sustained, peak."""
     e = np.array([[f - o for f, o in zip(p, r["o"])] for r, p in pairs if since is None or r["a"] >= since])
     return (np.abs(e).mean(0), e.mean(0), len(e)) if len(e) else None
+
+
+ALPHAS = {"3-hourly temperatures": 0.0, "halfway to the daily high": 0.5, "daily high": 1.0}
+
+
+def daytime(pairs, width, only=None):
+    """High-temperature error for blocks between 06 and 18 local: (mean absolute error, lean, count)."""
+    e = [p[1] - r["o"][1] for r, p in pairs if 6 <= r["i"] * width < 18 and (only is None or (r["run"], r["a"]) in only)]
+    return (float(np.mean(np.abs(e))), float(np.mean(e)), len(e)) if e else (float("nan"), float("nan"), 0)
+
+
+def choose_high(arch, obs, width):
+    """Which NBM high has matched the towers best? -> (name, {name: rows})"""
+    sets = {n: history(arch, obs, width, a) for n, a in ALPHAS.items()}
+    lo, hi = (sets[n] for n in ("3-hourly temperatures", "daily high"))
+    big = {(x["run"], x["a"]) for x, y in zip(lo, hi) if abs(x["hi", "average"] - y["hi", "average"]) >= 3}
+    score = {}
+    for n, rows in sets.items():
+        w = walk_forward(rows)
+        score[n] = daytime(w, width)
+        print(f"{width} h daytime highs, {n}: error {score[n][0]:.2f}, lean {score[n][1]:+.2f}, n {score[n][2]};",
+              "where the two differ by 3 F or more: error %.2f, lean %+.2f, n %d" % daytime(w, width, big),
+              "| all lows/highs", np.round(err(w)[0][:2], 2))
+    return min(score, key=lambda n: score[n][0]), sets
 
 
 def choose(rows, now):
@@ -293,7 +334,7 @@ def compass(d):
 
 
 # ---------------------------------------------------------------- today's table
-def make_rows(width, start, end, series, coef, best, prob, thunder, nbm, spc_days, obs, now, spread):
+def make_rows(width, start, end, series, coef, far, best, prob, thunder, nbm, spc_days, obs, now, spread):
     """-> list of dicts, one per block, in display order."""
     adjust = None
     recent = (obs.t >= now - 1) & np.isfinite(obs.T54) if obs is not None else np.array([False])
@@ -314,7 +355,10 @@ def make_rows(width, start, end, series, coef, best, prob, thunder, nbm, spc_day
         if not x:
             continue
         night = is_night(i, width)
-        lo, hi, s, p = predict(coef, x, i, night, stn)
+        # Past the 3-hourly data the temperature curve runs through NBM's daily highs, so it needs the
+        # corrections that were fitted to those.
+        late = a >= series.smooth_after
+        lo, hi, s, p = predict(far if late else coef, x, i, night, ("average", "average") if late else stn)
         if a < now and obs is not None:
             m = (obs.t >= a) & np.isfinite(obs.T54)
             if m.any():

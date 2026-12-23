@@ -142,15 +142,19 @@ def main():
         traceback.print_exc()
         issues.append(f"past NBM runs could not be read ({type(e).__name__})")
 
-    coef, best, base, raw = {}, {}, {}, {}
+    coef, best, base, raw, far, high = {}, {}, {}, {}, {}, {}
     for w in (6, 3):
-        coef[w], best[w] = M.FALLBACK[w], None
+        coef[w], best[w], far[w], high[w] = M.FALLBACK[w], None, M.FALLBACK[w], "3-hourly temperatures"
         if obs is None or not arch:
             continue
         try:
-            rows = M.history(arch, obs, w)
+            high[w], sets = M.choose_high(arch, obs, w)
+            rows = sets[high[w]]
+            far[w] = M.fit(sets["daily high"], neh)
             coef[w], best[w], base[w] = M.choose(rows, neh)
-            raw[w] = [(r, (r["lo", "average"], r["hi", "average"], r["wind"], r["gust"])) for r, _ in base[w]]
+            plain = {(r["run"], r["a"]): r for r in sets["3-hourly temperatures"]}
+            raw[w] = [(r, (q["lo", "average"], q["hi", "average"], r["wind"], r["gust"]))
+                      for r, _ in base[w] for q in [plain[r["run"], r["a"]]]]
             print(w, "h fit on", len(rows), "blocks; errors", np.round(M.err(base[w])[0], 2), best[w])
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
@@ -160,7 +164,7 @@ def main():
 
     # today's forecast
     f, maxes, last, xnd = merged(nbm)
-    series = M.Series(f, last, maxes)
+    series = {w: M.Series(f, last, maxes, M.ALPHAS[high[w]]) for w in (6, 3)}
     spread = lambda t: xnd[min(xnd, key=lambda q: abs(q - t))] if xnd else 3.0  # noqa: E731
     rain, thunder6 = M.Prob(nbm, "P06", "P12"), M.Prob(nbm, "T06", "T12")
     a, b = (nbm["nbs"][s].get("T03", {}) for s in S.STATIONS)
@@ -168,7 +172,7 @@ def main():
     start = neh + .5
     today = S.from_eh(start).astimezone(M.ET).date()
     until = lambda n: S.eh(dt.datetime.combine(today + dt.timedelta(days=n), dt.time(), M.ET))  # noqa: E731
-    args = lambda w: (series, coef[w], best[w], rain, thunder, nbm, spc_days, obs, neh, spread)  # noqa: E731
+    args = lambda w: (series[w], coef[w], far[w], best[w], rain, thunder, nbm, spc_days, obs, neh, spread)  # noqa: E731
     six = M.make_rows(6, start, until(7), *args(6))
     three = M.make_rows(3, start, until(3), *args(3))
     if len(six) < 25 or len(three) < 17:
@@ -247,6 +251,7 @@ def main():
                f"Sustained = {q['s'][1]:.2f} x NBM wind + {q['s'][0]:.1f} kt, plus {q['s'][2]:.1f} kt from 18:00 to 06:00. "
                f"Peak = {q['p'][1]:.2f} x NBM gust + {q['p'][0]:.1f} kt, plus {q['p'][2]:.1f} kt from 18:00 to 06:00.", ""]
         if best[w]:
+            md += [f"Daytime highs follow NBM's {high[w]}, which has matched the towers best.", ""]
             md += ["Weighting used: " + "; ".join(f"{NAMES[j].split(' (')[0].lower()}: {x[0]}" +
                                                   (f", {x[1]}" if j < 2 else "") for j, x in enumerate(best[w])) + ".", ""]
 
