@@ -66,6 +66,25 @@ def load_fit(path):
         return None
 
 
+def keep_spc(path, days, notes, now):
+    """Fill periods whose outlook could not be read from the last outlooks that were, up to 36 h old, so that a
+    severe risk never disappears from the forecast just because SPC's site was unreachable."""
+    if notes:
+        try:
+            j = json.loads(path.read_text())
+            old = [d for d in j["days"] if d["end"] > now and now - d.get("read", j["read"]) < 36 and
+                   not any(e["start"] < d["end"] - 1 and d["start"] + 1 < e["end"] for e in days)]
+            if old:
+                notes = [f"{', '.join(x.split(':')[0] for x in notes)} could not be read; the outlooks read "
+                         f"{S.from_eh(old[0].get('read', j['read'])).astimezone(M.ET):%b %-d %H:%M} were used"]
+                days = sorted(days + [d | {"read": d.get("read", j["read"])} for d in old], key=lambda d: d["start"])
+        except Exception as e:  # noqa: BLE001
+            print("no saved SPC outlooks:", e)
+    if days:
+        path.write_text(json.dumps({"read": now, "days": days}, ensure_ascii=False))
+    return days, notes
+
+
 def find_prior(folder, now, cycle):
     """What "Biggest changes" compares with. The early-morning forecast compares with the previous morning's
     (the full day-to-day picture); later ones with the last forecast from an earlier NBM run."""
@@ -184,6 +203,7 @@ def main():
     if neh - S.eh(cycle) > 11:
         issues.append(f"the newest complete NBM run was {cycle:%HZ} on {cycle:%b %-d}")
     spc_days, n = S.spc()
+    spc_days, n = keep_spc(out / "spc.json", spc_days, n, neh)
     issues += n
     for d in spc_days:
         print("SPC", d["day"], S.from_eh(d["start"]), d["severe"] or "-", d["hail"])
@@ -326,6 +346,8 @@ def main():
     iss = f"{loc:%b %-d, %Y %H:%M} {tz}"
     src = (f"Kennedy Space Center Pad 39B. Temperature at 54 ft (estimated), wind at 132 ft. NBM {cycle:%HZ} run corrected with "
            f"39B tower data, and SPC outlooks; issued {iss}. Rain and lightning rounded to nearest 5%. Not an official forecast.")
+    if issues:
+        src += " Some sources could not be read; see the notes."
     warn = (" Source problems: " + "; ".join(issues) + ".") if issues else ""
     speaker = re.sub(r"[|*#]+-*", " ", "\n".join(md))
     speaker = ("Method: NBM text bulletins for KTTS and KXMR (temperature, rain and lightning averaged; wind from KXMR), with "
