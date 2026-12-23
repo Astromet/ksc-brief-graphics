@@ -7,6 +7,7 @@ import datetime as dt
 import gzip
 import io
 import math
+import os
 import re
 import time
 
@@ -21,6 +22,25 @@ S3 = "https://noaa-nbm-grib2-pds.s3.amazonaws.com"
 KSC = "https://kscweather.ksc.nasa.gov"
 
 
+DEADLINE = [None]                    # time.monotonic() after which the slower archives are given up
+
+
+def check(name):
+    """Testing aid: fail like an unreachable site when the workflow is told to pretend one is down."""
+    if name in os.environ.get("PRETEND_DOWN", "").replace(",", " ").split():
+        raise requests.ConnectionError(f"{name} is down (test)")
+
+
+def left(t):
+    """Seconds to allow for a request: at most t, and never past the deadline."""
+    if DEADLINE[0] is None:
+        return t
+    r = DEADLINE[0] - time.monotonic()
+    if r < 3:
+        raise TimeoutError("ran out of time")
+    return min(t, r)
+
+
 def eh(t):
     return t.timestamp() / 3600
 
@@ -33,7 +53,7 @@ def from_eh(h):
 def _station_blocks(url, stations):
     """Stream a bulk bulletin file (tens of MB) and keep only the wanted stations."""
     want, out, cur = set(stations), {}, None
-    with requests.get(url, headers=UA, timeout=180, stream=True) as r:
+    with requests.get(url, headers=UA, timeout=60, stream=True) as r:
         r.raise_for_status()
         for raw in r.iter_lines():
             line = raw.decode("ascii", "replace")
@@ -86,6 +106,7 @@ def parse_bulletin(lines, cycle):
 def nbm_latest():
     """Newest cycle that has all four bulletins. -> (cycle, {product: {station: parsed}})"""
     now = now_utc().replace(minute=0, second=0, microsecond=0)
+    check("nbm")
     prods = ("nbh", "nbs", "nbe", "nbx")
     errors = []
     for back in range(1, 19):
@@ -107,19 +128,25 @@ def nbm_latest():
 def nbm_archive(days):
     """Past NBS runs (06Z only) from the Iowa State archive.
     -> {run eh: {station: {valid eh: {field: value}}}}"""
+    check("iem")
     end = now_utc()
     a = end - dt.timedelta(days=days)
     out = {}
     for i, st in enumerate(STATIONS):
         if i:
-            time.sleep(30)              # the archive rate-limits
+            time.sleep(left(30))        # the archive rate-limits
         url = ("https://mesonet.agron.iastate.edu/cgi-bin/request/mos.py?station=" + st +
                f"&model=NBS&sts={a:%Y-%m-%d}T00:00Z&ets={end:%Y-%m-%dT%H}:00Z&format=csv")
         for k in range(4):
-            r = requests.get(url, headers=UA, timeout=180)
-            if r.status_code == 200:
-                break
-            time.sleep(45 * (k + 1))
+            try:
+                r = requests.get(url, headers=UA, timeout=left(90))
+                if r.status_code == 200:
+                    break
+            except requests.RequestException as e:
+                print(st, "archive:", e)
+                if k == 3:
+                    raise
+            time.sleep(left(45 * (k + 1)))
         r.raise_for_status()
         for row in csv.DictReader(io.StringIO(r.text)):
             run = dt.datetime.fromisoformat(row["runtime"]).replace(tzinfo=UTC)
@@ -141,6 +168,7 @@ def nbm_archive(days):
 # ---------------------------------------------------------------- KSC archive
 class KscArchive:
     def __init__(self):
+        check("ksc")
         self.s = requests.Session()
         self.s.verify = _ca_bundle("kscweather.ksc.nasa.gov")
         self.s.headers.update(UA)
@@ -150,7 +178,7 @@ class KscArchive:
         last = None
         for k in range(3):
             try:
-                html = self.s.get(url, timeout=60)
+                html = self.s.get(url, timeout=left(45))
                 html.raise_for_status()
                 form = re.search(rf'<form[^>]*action="[^"]*{page}/Search"[^>]*>(.*?)</form>', html.text, re.S | re.I)
                 if not form:
@@ -167,17 +195,19 @@ class KscArchive:
                 data += [("startDate", f"{start:%m/%d/%Y}"), ("startTime", f"{start:%H:%M:%S}"),
                          ("endDate", f"{end:%m/%d/%Y}"), ("endTime", f"{end:%H:%M:%S}")]
                 data += [("sites", s) for s in sites]
-                r = self.s.post(url + "/Search", data=data, timeout=180)
+                r = self.s.post(url + "/Search", data=data, timeout=left(120))
                 r.raise_for_status()
                 ex = re.search(rf'/wxarchive/{page}/Export/[^"\'\s<>]+', r.text)
                 if not ex:
                     if re.search(r"no (records|results|data)", r.text, re.I):
                         return []
                     raise RuntimeError(f"{page}: no export link")
-                x = self.s.get(KSC + ex.group(0), timeout=300)
+                x = self.s.get(KSC + ex.group(0), timeout=left(120))
                 x.raise_for_status()
                 time.sleep(1.5)
                 return list(csv.reader(io.StringIO(x.text)))[1:]
+            except TimeoutError:
+                raise last or TimeoutError(f"{page}: ran out of time")
             except Exception as e:  # noqa: BLE001
                 last = e
                 time.sleep(5 * (k + 1))
@@ -221,22 +251,29 @@ def towers(days, cache_path=None):
     keep = eh(first)
     rec = {t: v for t, v in rec.items() if t >= keep}
     start = from_eh(max(rec) - 6) if rec and min(rec) < keep + 48 else first
-    ka = KscArchive()
-    for a, b in _chunks(start, end, 6):
-        for c in ka.search("WeatherTower", a, b, ("913", "915", "866")):
-            site, h = c[2].strip(), c[3].strip()
-            t = round(_stamp(c[0], c[1]), 3)
-            T, s, p, d = _num(c[11]), _num(c[5]), _num(c[7]), _num(c[4])
-            ok = T is not None and 25 < T < 100
-            o = rec.setdefault(t, {})
-            if site.startswith("LC39 B") and h == "132":
-                n = "1" if site.endswith("NE") else "2"
-                if ok:
-                    o["T" + n] = T
-                if s is not None and p is not None and s <= p < 100 and p <= 3 * s + 12:
-                    o["s" + n], o["p" + n], o["d" + n] = s, p, d or 0.0
-            elif site.startswith("0313") and ok and h in ("54", "204"):
-                o["T" + h] = T
+    rows, cached = [], len(rec)
+    try:
+        ka = KscArchive()
+        for a, b in _chunks(start, end, 6):
+            rows += ka.search("WeatherTower", a, b, ("913", "915", "866"))
+    except Exception as e:  # noqa: BLE001
+        if cached < 5000:
+            raise
+        print("tower archive:", e, "- using saved tower data")      # enough to fit the corrections
+    for c in rows:
+        site, h = c[2].strip(), c[3].strip()
+        t = round(_stamp(c[0], c[1]), 3)
+        T, s, p, d = _num(c[11]), _num(c[5]), _num(c[7]), _num(c[4])
+        ok = T is not None and 25 < T < 100
+        o = rec.setdefault(t, {})
+        if site.startswith("LC39 B") and h == "132":
+            n = "1" if site.endswith("NE") else "2"
+            if ok:
+                o["T" + n] = T
+            if s is not None and p is not None and s <= p < 100 and p <= 3 * s + 12:
+                o["s" + n], o["p" + n], o["d" + n] = s, p, d or 0.0
+        elif site.startswith("0313") and ok and h in ("54", "204"):
+            o["T" + h] = T
     if cache_path:
         with gzip.open(cache_path, "wt", newline="") as f:
             w = csv.writer(f)
@@ -302,6 +339,7 @@ def spc():
     now, days, notes = eh(now_utc()), [], []
 
     def gj(name):
+        check("spc")
         g = get(f"{base}{name}.nolyr.geojson").json()
         return _labels_at_pad(g)
 
@@ -321,6 +359,7 @@ def spc():
         except Exception as e:  # noqa: BLE001
             notes.append(f"SPC Day {d}: {e}")
     try:
+        check("spc")
         txt = get("https://tgftp.nws.noaa.gov/data/raw/ac/acus48.kwns.swo.d48.txt").text
         m = re.search(r"Valid (\d\d)(\d\d)00Z - (\d\d)(\d\d)00Z", txt)
         iss = re.search(r"ACUS48 KWNS (\d\d)(\d\d)(\d\d)", txt)

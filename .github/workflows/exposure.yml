@@ -4,6 +4,14 @@ name: KSC 39B Exposure
 # touches gh-pages, so the briefing deck and its images are not affected.
 on:
   workflow_dispatch:
+    inputs:
+      pretend_down:
+        description: "Testing only: sources to treat as down (ksc, iem, spc, nbm)"
+        default: ""
+  # Second, independent start for the morning forecast (5:50 AM Eastern, summer and winter) in case the
+  # heartbeat is down. It does nothing if this morning's forecast is already published.
+  schedule:
+    - cron: "50 9,10 * * *"
   push:
     branches: [ksc-39b-exposure]     # test runs while this is being built
 
@@ -17,16 +25,32 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     env:
       # test runs publish to exposure-test, the live version to exposure-out
       OUT_BRANCH: ${{ github.ref == 'refs/heads/main' && 'exposure-out' || 'exposure-test' }}
     steps:
+      - id: gate
+        env: {GH_TOKEN: "${{ github.token }}", TZ: America/New_York}
+        run: |
+          go=yes
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            hm=$(date +%H%M); since=$(date -u -d "@$(date -d 05:35 +%s)" +%FT%TZ)
+            issued=$(gh api -H "Accept: application/vnd.github.raw" "repos/${{ github.repository }}/contents/forecast.json?ref=exposure-out" 2>/dev/null | jq -r .issued || true)
+            if [ "$hm" -lt 0540 ] || [ "$hm" -ge 0900 ]; then go=no; fi
+            if [[ -n "$issued" && ! "$issued" < "$since" ]]; then go=no; fi
+            echo "backup start at $hm: published $issued, run: $go"
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'yes'
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'yes'
         with: {python-version: "3.12"}
-      - run: pip install -q requests==2.32.3 Pillow==11.0.0 numpy scipy -r exposure/requirements.txt
+      - if: steps.gate.outputs.go == 'yes'
+        run: pip install -q --retries 5 requests==2.32.3 Pillow==11.0.0 numpy scipy -r exposure/requirements.txt
       - name: Start from the last published forecast
+        if: steps.gate.outputs.go == 'yes'
         run: |
           mkdir -p state
           src="$OUT_BRANCH"     # the first live run starts from the test history
@@ -36,10 +60,13 @@ jobs:
             cp -r prev/. state/ && rm -rf state/.git prev
           fi
       - name: Build the forecast
+        if: steps.gate.outputs.go == 'yes'
+        env: {PRETEND_DOWN: "${{ inputs.pretend_down }}"}
         run: |
           set -o pipefail
           python -u -m exposure.run state 2>&1 | tee run.log
       - name: Publish
+        if: steps.gate.outputs.go == 'yes'
         run: |
           cp run.log state/run.log
           cd state && git init -q && git checkout -q -b "$OUT_BRANCH" && git add -A

@@ -6,7 +6,8 @@ name: Heartbeat (reliable scheduler)
 #  - starts a full build at :07 and :37 past each hour (outside the 6:35-7:50 AM ET
 #    morning window, which the morning watch owns) unless one is already queued;
 #  - starts the morning watch at 6:30 AM Eastern if it isn't already running;
-#  - starts the KSC 39B Exposure forecast (exposure.yml) at 5:40 AM Eastern;
+#  - starts the KSC 39B Exposure forecast (exposure.yml) at 5:40 AM Eastern, and again when each
+#    newer full NBM run is in;
 # then starts its own successor before it times out. The cron below only restarts the
 # chain if it ever breaks; a second copy exits at once while one is running.
 on:
@@ -49,7 +50,11 @@ jobs:
               -q "[.workflow_runs[] | select(.status==\"queued\" or .status==\"pending\" or .status==\"waiting\")] | length" || echo 0
           }
           stop=$(( $(date +%s) + 345 * 60 ))
-          watch_day=""; exp_day=""; exp_try=0
+          exp_info() {   # when the published 39B forecast was issued, and its NBM run (YYYYMMDDHH)
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/forecast.json?ref=exposure-out" 2>/dev/null \
+              | jq -r '.issued + " " + (.nbm | gsub("[- Z]"; ""))' 2>/dev/null
+          }
+          watch_day=""; exp_day=""; exp_done=""; exp_try=0; exp_next=0; nbm_due=""; nbm_try=0
           while [ "$(date +%s)" -lt "$stop" ]; do
             hm=$(date +%H%M); mm=$(date +%M); day=$(date +%F)
             # morning watch, once a day from 6:30 (it waits until 6:40 itself)
@@ -57,14 +62,31 @@ jobs:
               if [ "$(active sounding-watch.yml)" -eq 0 ]; then dispatch sounding-watch.yml; fi
               watch_day="$day"
             fi
-            # KSC 39B Exposure forecast, from 5:40 AM so it is ready by about 6:00. Started again
-            # (up to 3 times) if no run since 5:35 is under way or has succeeded.
-            if [ "$hm" -ge 0540 ] && [ "$hm" -lt 0730 ]; then
-              if [ "$exp_day" != "$day" ]; then exp_day="$day"; exp_try=0; fi
-              since=$(date -u -d "@$(date -d 05:35 +%s)" +%FT%TZ)
-              good=$(api "repos/$GH_REPO/actions/workflows/exposure.yml/runs?per_page=10&created=%3E%3D$since" \
-                       -q "[.workflow_runs[] | select(.status!=\"completed\" or .conclusion==\"success\")] | length" || echo 1)
-              if [ "${good:-1}" -eq 0 ] && [ "$exp_try" -lt 3 ]; then dispatch exposure.yml; exp_try=$((exp_try + 1)); fi
+            # KSC 39B Exposure forecast. The 5:40 AM one matters most: it is started again (up to 5
+            # times, until 9:00) until a forecast issued since 5:35 is really published.
+            if [ "$hm" -ge 0540 ] && [ "$hm" -lt 0900 ]; then
+              if [ "$exp_day" != "$day" ]; then exp_day="$day"; exp_try=0; exp_next=0; fi
+              if [ "$exp_done" != "$day" ] && [ "$exp_try" -lt 5 ] && [ "$(date +%s)" -ge "$exp_next" ]; then
+                since=$(date -u -d "@$(date -d 05:35 +%s)" +%FT%TZ)
+                read -r issued nbm <<< "$(exp_info)" || true
+                if [[ -n "$issued" && ! "$issued" < "$since" ]]; then exp_done="$day"
+                elif { [ -n "$issued" ] || [ "$exp_try" -eq 0 ]; } && [ "$(active exposure.yml)" -eq 0 ]; then
+                  dispatch exposure.yml; exp_try=$((exp_try + 1))
+                  exp_next=$(( $(date +%s) + exp_try * exp_try * 180 ))     # 3, 12, 27, 48 minutes apart
+                fi
+              fi
+            fi
+            # and again when a newer full NBM run (01, 07, 13, 19Z) should be in, 1 h 45 min after its
+            # hour (9:45 AM, 3:45 PM and 9:45 PM in winter); every 15 min until it is, at most 8 times
+            if [ $(( 10#$mm % 15 )) -eq 0 ] && { [ "$hm" -lt 0300 ] || [ "$hm" -ge 0600 ]; }; then
+              due=$(date -u -d "@$(( ($(date +%s) - 6300 - 3600) / 21600 * 21600 + 3600 ))" +%Y%m%d%H)
+              if [ "$nbm_due" != "$due" ]; then nbm_due="$due"; nbm_try=0; fi
+              if [ "$nbm_try" -lt 8 ]; then
+                read -r issued nbm <<< "$(exp_info)" || true
+                if [ -n "$nbm" ] && [ "$nbm" -lt "$due" ] && [ "$(active exposure.yml)" -eq 0 ]; then
+                  dispatch exposure.yml; nbm_try=$((nbm_try + 1))
+                fi
+              fi
             fi
             # full builds twice an hour, except in the morning window
             if { [ "$mm" = "07" ] || [ "$mm" = "37" ]; } && { [ "$hm" -lt 0635 ] || [ "$hm" -gt 0750 ]; }; then

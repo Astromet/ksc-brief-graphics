@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import sys
+import time
 import traceback
 import warnings
 from pathlib import Path
@@ -44,6 +45,43 @@ def merged(nbm):
             for t, v in nbm[prod][st].get("XND", {}).items():
                 xnd.setdefault(t, []).append(v)
     return f, maxes, last, {t: float(np.mean(v)) for t, v in xnd.items()}
+
+
+def save_fit(path, now, coef, far, high):
+    pack = lambda c: {"T": {f"{i},{f}": list(map(float, v)) for (i, f), v in c["T"].items()},  # noqa: E731
+                      "s": list(map(float, c["s"])), "p": list(map(float, c["p"]))}
+    path.write_text(json.dumps({"fitted": f"{now:%Y-%m-%d}", "high": high, "coef": {w: pack(coef[w]) for w in coef},
+                                "far": {w: pack(far[w]) for w in far}}))
+
+
+def load_fit(path):
+    """The corrections from the last good run -> (date, coef, far, high), or None."""
+    try:
+        j = json.loads(path.read_text())
+        un = lambda c: {"T": {tuple(map(int, k.split(","))): tuple(v) for k, v in c["T"].items()},  # noqa: E731
+                        "s": tuple(c["s"]), "p": tuple(c["p"])}
+        return (j["fitted"], {int(w): un(c) for w, c in j["coef"].items()}, {int(w): un(c) for w, c in j["far"].items()},
+                {int(w): h for w, h in j["high"].items()})
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def find_prior(folder, now, cycle):
+    """What "Biggest changes" compares with. The early-morning forecast compares with the previous morning's
+    (the full day-to-day picture); later ones with the last forecast from an earlier NBM run."""
+    past = []
+    for p in sorted(folder.glob("*.json")):
+        j = json.loads(p.read_text())
+        t = dt.datetime.fromisoformat(j["issued"].replace("Z", "+00:00"))
+        if now - t > dt.timedelta(days=120):
+            p.unlink()
+        elif j["nbm"] < f"{cycle:%Y-%m-%d %HZ}" and now - t <= dt.timedelta(days=4):
+            past.append((t, j))
+    early = lambda t: 4 <= t.astimezone(M.ET).hour < 9  # noqa: E731
+    if early(now):
+        m = [(t, j) for t, j in past if early(t) and t.astimezone(M.ET).date() < now.astimezone(M.ET).date()]
+        past = m or past
+    return max(past, key=lambda x: x[0])[1] if past else None
 
 
 def num(x):
@@ -132,6 +170,7 @@ def table(head, rows):
 
 def main():
     warnings.filterwarnings("ignore", category=RuntimeWarning)
+    S.DEADLINE[0] = time.monotonic() + 480      # publish on time even if an archive is slow or down
     out = Path(sys.argv[1])
     (out / "history").mkdir(parents=True, exist_ok=True)
     now = now_utc()
@@ -183,8 +222,14 @@ def main():
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             issues.append(f"the {w}-hour corrections could not be refitted ({type(e).__name__})")
-    if best[6] is None:
-        issues.append("the corrections fitted Nov 9-Dec 22, 2026 were used instead of a fresh fit")
+    if best[6] and best[3]:
+        save_fit(out / "fit.json", now, coef, far, high)
+    else:
+        saved = load_fit(out / "fit.json")
+        if saved:
+            when, coef, far, high = saved
+            best = {6: None, 3: None}
+        issues.append(f"the corrections fitted on {when if saved else 'Dec 22, 2026'} were used instead of a fresh fit")
 
     # today's forecast
     f, maxes, last, xnd = merged(nbm)
@@ -201,23 +246,20 @@ def main():
     three = M.make_rows(3, start, until(3), *args(3))
     if len(six) < 25 or len(three) < 17:
         raise RuntimeError(f"incomplete forecast: {len(six)} six-hour and {len(three)} three-hour blocks")
+    if n:                               # SPC could not be read in full: never let that look like "no risk"
+        have = [(d["start"], d["end"]) for d in spc_days]
+        for r in six + three:
+            if not any(a <= (r["a"] + r["b"]) / 2 < b for a, b in have) and r["a"] < neh + 150:
+                r["row"][10] = "No data"
     for r in six + three:
         print(" | ".join(r["row"]))
 
     # what changed since the last issued forecast
-    prior = None
     seeds = Path(__file__).parent / "seed"
     for p in seeds.glob("*.json"):
         if not (out / "history" / p.name).exists():
             shutil.copy(p, out / "history" / p.name)
-    for p in sorted((out / "history").glob("*.json")):
-        j = json.loads(p.read_text())
-        t = dt.datetime.fromisoformat(j["issued"].replace("Z", "+00:00"))
-        # the last forecast issued from an earlier NBM run (a rebuild of the same run is not "prior")
-        if j["nbm"] < f"{cycle:%Y-%m-%d %HZ}" and now - t <= dt.timedelta(days=4):
-            prior = j
-        elif now - t > dt.timedelta(days=120):
-            p.unlink()
+    prior = find_prior(out / "history", now, cycle)
     changes, total = biggest_changes(prior, six) if prior else ([], 0)
     label = f"{loc:%a} {loc.month}/{loc.day} {loc:%H:%M}"
     hz = hazards(six)
