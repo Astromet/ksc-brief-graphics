@@ -5,6 +5,7 @@ from pathlib import Path
 from lxml import etree
 from pptx import Presentation
 
+from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_THEME_COLOR
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -31,7 +32,10 @@ def _cell(c, text, size, bold, fill, left, white=False):
         r.font.size, r.font.bold = Pt(size), bold
         r.font.color.theme_color = MSO_THEME_COLOR.BACKGROUND_1 if white else MSO_THEME_COLOR.TEXT_1
     c.fill.solid()
-    c.fill.fore_color.theme_color = fill
+    if isinstance(fill, RGBColor):
+        c.fill.fore_color.rgb = fill
+    else:
+        c.fill.fore_color.theme_color = fill
     pr = c._tc.get_or_add_tcPr()
     first = pr[0] if len(pr) else None
     for tag in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
@@ -39,7 +43,7 @@ def _cell(c, text, size, bold, fill, left, white=False):
         if tag == "a:lnB":
             ln.set("w", "9525")
             sf = etree.SubElement(ln, qn("a:solidFill"))
-            etree.SubElement(sf, qn("a:srgbClr")).set("val", "C9D6D8")
+            etree.SubElement(sf, qn("a:srgbClr")).set("val", "BFBFBF")
         else:
             ln.set("w", "0")
             etree.SubElement(ln, qn("a:noFill"))
@@ -47,8 +51,7 @@ def _cell(c, text, size, bold, fill, left, white=False):
             first.addprevious(ln)       # borders come before the fill in the schema
 
 
-WHITE, TINT, HAZ, DARK = (MSO_THEME_COLOR.BACKGROUND_1, MSO_THEME_COLOR.BACKGROUND_2, MSO_THEME_COLOR.ACCENT_4,
-                          MSO_THEME_COLOR.ACCENT_1)
+WHITE, GRAY, DARK = MSO_THEME_COLOR.BACKGROUND_1, RGBColor(0xE4, 0xE4, 0xE4), MSO_THEME_COLOR.ACCENT_1
 
 
 def _slide(prs, header, rows, fills, widths, note, speaker, head_h, row_h, head_size, bold_cols, name):
@@ -128,7 +131,7 @@ def build(path, tz, changes, prior_label, six, three, hazard, notes):
     groups = list(dict.fromkeys(c[0] for c in changes))
     rows = changes or [["No significant changes" if prior_label else "No earlier forecast on file", "", "", "", ""]]
     _slide(prs, ["Biggest changes", "Date", f"Time ({tz})", f"Prior ({prior_label})" if prior_label else "Prior", "Now"],
-           rows, [TINT if groups and groups.index(c[0]) % 2 else WHITE for c in rows], [4.33, 2, 2, 2, 2],
+           rows, [GRAY if groups and groups.index(c[0]) % 2 else WHITE for c in rows], [4.33, 2, 2, 2, 2],
            notes["changes"], notes["speaker_changes"], .52, .42, 14, {0, 4}, "Biggest changes table")
     head = [h.format(tz=tz) for h in HEAD]
     counts = [1]
@@ -137,10 +140,10 @@ def build(path, tz, changes, prior_label, six, three, hazard, notes):
                                       (three, _pack(three), "three", "3-hour forecast table")):
         pages = _pages(rowset, sizes)
         for page in pages:
-            fills = [HAZ if r["row"][0] in hazard else (TINT if order.index(r["row"][0]) % 2 else WHITE) for r in page]
+            fills = [GRAY if order.index(r["row"][0]) % 2 else WHITE for r in page]      # gray and white divide the days
             haz = [f"{d}: {hazard[d]}" for d in dict.fromkeys(r["row"][0] for r in page) if d in hazard]
-            note = notes[key] + (" Orange rows, " + "; ".join(haz) + "." if haz else "")
-            if any("*" in r["row"][8] for r in page):
+            note = notes[key] + (" Hazards, " + "; ".join(haz) + "." if haz else "")
+            if any("*" in r["row"][8] + r["row"][9] for r in page):
                 note += notes["star"]
             if any(r["severe"] for r in page):
                 note += notes["severe"]

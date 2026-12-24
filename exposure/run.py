@@ -173,7 +173,7 @@ def biggest_changes(prior, rows):
 
 
 def hazards(rows):
-    """{date label: reason} for days to shade orange."""
+    """{date label: reason} for the days named in the footnotes."""
     out = {}
     for d in dict.fromkeys(r["row"][0] for r in rows):
         day = [r for r in rows if r["row"][0] == d]
@@ -268,7 +268,9 @@ def main():
     a, b = (nbm["nbs"][s].get("T03", {}) for s in S.STATIONS)
     thunder = {"6": thunder6, "3": {t: (a[t] + b[t]) / 200 for t in a if t in b}}
     start = neh + .5
-    today = S.from_eh(start).astimezone(M.ET).date()
+    # Always 7 dates (and 3 in the 3-hour table): once today's last block is over or no longer in NBM, as in the
+    # late-evening update, today drops out and another day is added at the end.
+    today = S.from_eh(max(start, max(s.first for s in series.values()) + .5)).astimezone(M.ET).date()
     until = lambda n: S.eh(dt.datetime.combine(today + dt.timedelta(days=n), dt.time(), M.ET))  # noqa: E731
     args = lambda w: (series[w], coef[w], far[w], best[w], rain, thunder, nbm, spc_days, obs, neh, spread)  # noqa: E731
     six = M.make_rows(6, start, until(7), *args(6))
@@ -378,7 +380,7 @@ def main():
                            "or when the wind direction or SPC risk shifts. Smaller changes are in the tables that follow." + warn,
         "six": "6-hour blocks. " + src, "three": "3-hour blocks. " + src + " Lightning is per 3 hours, so it reads lower than "
                                                                            "in the 6-hour table.",
-        "star": " *Rain is the chance for the whole 6-hour period, shown in both of its 3-hour blocks.",
+        "star": " *Chance for the whole 6-hour period, shown in both of its 3-hour blocks.",
         "severe": " Peak wind above 45 knots is at least 5% where SPC has a severe risk; hail of ≤5% covers all severe weather.",
         "speaker": speaker}
     slides.build(out / FC, tz, changes, prior["label"].split(" ", 1)[0] + " " + prior["label"].split()[-1] if prior else "",

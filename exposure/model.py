@@ -400,7 +400,11 @@ def make_rows(width, start, end, series, coef, far, best, prob, thunder, nbm, sp
             r["rain"] = r5(v) if v is not None else r5(prob.six(*_parent(a, b))) + "*"
             t3 = thunder["3"]
             t = min(t3, key=lambda q: abs(q - 1.5 - mid), default=None)
-            r["ltg"] = r5(t3[t] if t is not None and abs(t - 1.5 - mid) <= 1.5 else None)
+            if t is not None and abs(t - 1.5 - mid) <= 1.5:
+                r["ltg"] = r5(t3[t])
+            else:                       # past the 3-hour data: the 6-hour chance, starred
+                v = thunder["6"].six(*_parent(a, b))
+                r["ltg"] = r5(v) + ("*" if v is not None else "")
         r["hail"] = d["hail"] if d else "No outlook"
         day = r["day"]
         r["row"] = [f"{day:%a} {day.month}/{day.day}", f"{r['i'] * width:02d}-{(r['i'] + 1) * width:02d}",
