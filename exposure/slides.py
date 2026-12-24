@@ -11,7 +11,8 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 HEAD = ["Date", "Time ({tz})", "Temp, 54 ft\n(°F)", "Probability Temp, 54 ft <40°F", "Wind Direction",
-        "Sustained wind (knots)", "Peak wind (knots)", "Peak wind >45 knots", "Precipitation Probability",
+        "Sustained wind, 132.5 ft\n(knots)", "Peak wind, 132.5 ft\n(knots)", "Peak wind, 132.5 ft\n>45 knots",
+        "Precipitation Probability",
         "Lightning within 20nm Probability", "Hail Probability"]
 WIDTH = [1.15, .95, 1.2, 1.1, 1.1, 1.1, 1.05, 1.1, 1.25, 1.25, 1.08]
 
@@ -96,6 +97,18 @@ def _sections(prs, groups):
         k += n
 
 
+def _pack(rows, most=14):
+    """Days per slide so that no slide has more than `most` rows (late in the evening today's rows are gone)."""
+    sizes, used = [], most + 1
+    for d in dict.fromkeys(r["row"][0] for r in rows):
+        n = sum(r["row"][0] == d for r in rows)
+        if used + n > most:
+            sizes, used = sizes + [0], 0
+        sizes[-1] += 1
+        used += n
+    return sizes
+
+
 def _pages(rows, sizes):
     """Split rows into slides by whole days; sizes = days per slide."""
     days = list(dict.fromkeys(r["row"][0] for r in rows))
@@ -121,7 +134,7 @@ def build(path, tz, changes, prior_label, six, three, hazard, notes):
     counts = [1]
     order = list(dict.fromkeys(r["row"][0] for r in six))
     for rowset, sizes, key, label in ((six, (3, 2, 2), "six", "6-hour forecast table"),
-                                      (three, (2, 1), "three", "3-hour forecast table")):
+                                      (three, _pack(three), "three", "3-hour forecast table")):
         pages = _pages(rowset, sizes)
         for page in pages:
             fills = [HAZ if r["row"][0] in hazard else (TINT if order.index(r["row"][0]) % 2 else WHITE) for r in page]

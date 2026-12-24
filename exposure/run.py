@@ -103,6 +103,13 @@ def find_prior(folder, now, cycle):
     return max(past, key=lambda x: x[0])[1] if past else None
 
 
+def whole(rows, now, end):
+    """The table starts soon, has no holes and reaches its last day. (The number of blocks is no guide: late in
+    the evening today's are already over.)"""
+    return bool(rows) and rows[0]["a"] <= now + 7 and rows[-1]["b"] >= end - .1 and \
+        all(abs(p["b"] - q["a"]) < .1 for p, q in zip(rows, rows[1:]))
+
+
 def num(x):
     m = re.search(r"\d+", x)
     return int(m.group()) if m and "<1" not in x and x not in ("Near 0", "No outlook", "No data") else 0
@@ -141,8 +148,10 @@ def biggest_changes(prior, rows):
         if d >= 3:
             cand.append((1, "Temp, 54 ft (°F)", d / 3 * soon, k, o[2], n[2]))
         for col, name, thr, grp in ((8, "Precipitation Probability", 15, 0), (9, "Lightning within 20nm Probability", 15, 4),
-                                    (5, "Sustained wind (knots)", 4, 2), (6, "Peak wind (knots)", 4, 2),
-                                    (3, "Probability Temp, 54 ft <40°F", 5, 1), (7, "Peak wind >45 knots", 5, 3),
+                                    (5, "Sustained wind, 132.5 ft (knots)", 4, 2),
+                                    (6, "Peak wind, 132.5 ft (knots)", 4, 2),
+                                    (3, "Probability Temp, 54 ft <40°F", 5, 1), 
+                                    (7, "Peak wind, 132.5 ft >45 knots", 5, 3),
                                     (10, "Hail Probability", 5, 5)):
             if "No data" in (o[col], n[col]):
                 continue
@@ -264,7 +273,7 @@ def main():
     args = lambda w: (series[w], coef[w], far[w], best[w], rain, thunder, nbm, spc_days, obs, neh, spread)  # noqa: E731
     six = M.make_rows(6, start, until(7), *args(6))
     three = M.make_rows(3, start, until(3), *args(3))
-    if len(six) < 25 or len(three) < 17:
+    if not (whole(six, neh, until(7)) and whole(three, neh, until(3))):
         raise RuntimeError(f"incomplete forecast: {len(six)} six-hour and {len(three)} three-hour blocks")
     if n:                               # SPC could not be read in full: never let that look like "no risk"
         have = [(d["start"], d["end"]) for d in spc_days]
@@ -344,7 +353,7 @@ def main():
 
     # slides
     iss = f"{loc:%b %-d, %Y %H:%M} {tz}"
-    src = (f"Kennedy Space Center Pad 39B. Temperature at 54 ft (estimated), wind at 132 ft. NBM {cycle:%HZ} run corrected with "
+    src = (f"Kennedy Space Center Pad 39B. Temperature at 54 ft (estimated), wind at 132.5 ft. NBM {cycle:%HZ} run corrected with "
            f"39B tower data, and SPC outlooks; issued {iss}. Rain and lightning rounded to nearest 5%. Not an official forecast.")
     if issues:
         src += " Some sources could not be read; see the notes."
@@ -352,7 +361,7 @@ def main():
     speaker = re.sub(r"[|*#]+-*", " ", "\n".join(md))
     speaker = ("Method: NBM text bulletins for KTTS and KXMR (temperature, rain and lightning averaged; wind from KXMR), with "
                "corrections refitted each run on up to 60 days of 39B tower data (KSC Spaceport Weather Archive, not quality "
-               "controlled). 54 ft temperature is estimated from the pad's 132 ft sensors and the 54-to-204 ft profile at Tower "
+               "controlled). 54 ft temperature is estimated from the pad's 132.5 ft sensors and the 54-to-204 ft profile at Tower "
                "0313, about 2 miles inland. Peak wind is the higher of two 39B towers. After NBM's 3-hourly data end (about 72 h), "
                "6-hour values are interpolated from 12-hour data with the same corrections. Rules: below-40°F chance is 0% when the "
                "block low is 50°F or higher; peak wind >45 knots is 0% when the forecast peak is 25 knots or lower, but at least 5% "
@@ -370,7 +379,7 @@ def main():
         "six": "6-hour blocks. " + src, "three": "3-hour blocks. " + src + " Lightning is per 3 hours, so it reads lower than "
                                                                            "in the 6-hour table.",
         "star": " *Rain is the chance for the whole 6-hour period, shown in both of its 3-hour blocks.",
-        "severe": " Peak wind >45 knots is at least 5% where SPC has a severe risk; hail of ≤5% covers all severe weather.",
+        "severe": " Peak wind above 45 knots is at least 5% where SPC has a severe risk; hail of ≤5% covers all severe weather.",
         "speaker": speaker}
     slides.build(out / FC, tz, changes, prior["label"].split(" ", 1)[0] + " " + prior["label"].split()[-1] if prior else "",
                  six, three, hz, notes)
