@@ -191,6 +191,38 @@ def hazards(rows):
     return out
 
 
+def verification(yr, e7, e30):
+    """The verification slide. yr = [(block, forecast)] for yesterday; e7, e30 = average errors (model.err)."""
+    if not yr:
+        return {"rows": [], "points": []}
+    name = lambda r: f"{r['day']:%a} {r['i'] * 6:02d}-{r['i'] * 6 + 6:02d}"  # noqa: E731
+    rows, miss = [], {"Temperature": [], "Sustained wind": [], "Peak wind": []}
+    for r, p in yr:
+        f, o = [[int(f"{v:.0f}") for v in x] for x in (p, r["o"])]      # compare the numbers as shown
+        rows.append([f"{r['day']:%a} {r['day'].month}/{r['day'].day}", name(r).split()[1], f"{f[0]}-{f[1]}",
+                     f"{o[0]}-{o[1]}", str(f[2]), str(o[2]), str(f[3]), str(o[3])])
+        j = max((0, 1), key=lambda j: abs(f[j] - o[j]))
+        miss["Temperature"].append((f[j] - o[j], name(r), ("low ", "high ")[j], f[j], o[j]))
+        miss["Sustained wind"].append((f[2] - o[2], name(r), "", f[2], o[2]))
+        miss["Peak wind"].append((f[3] - o[3], name(r), "", f[3], o[3]))
+    points = []
+    for k, (what, m) in enumerate(miss.items()):
+        unit, near = ("°F", 3) if k == 0 else (" knots", 3)
+        good = sum(abs(x[0]) <= near for x in m)
+        d, when, end, f, o = max(m, key=lambda x: abs(x[0]))
+        text = f"within {near}{unit} in {good} of {len(m)} blocks."
+        if d:
+            side = (("too warm", "too cool") if k == 0 else ("too high", "too low"))[d < 0]
+            text += f" Largest miss {when}: {end}forecast {f}, observed {o} ({abs(d)}{unit} {side})."
+        points.append((what, text))
+    if e7 and e30:
+        a, b = e7[0], e30[0]
+        points.append(("Average error, last 7 days (last 30)",
+                       f"low temp {a[0]:.1f} ({b[0]:.1f})°F, high temp {a[1]:.1f} ({b[1]:.1f})°F, "
+                       f"sustained {a[2]:.1f} ({b[2]:.1f}) knots, peak {a[3]:.1f} ({b[3]:.1f}) knots."))
+    return {"rows": rows, "points": points}
+
+
 def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] +
                      ["| " + " | ".join(str(c) for c in r) + " |" for r in rows])
@@ -297,6 +329,7 @@ def main():
 
     # verification
     md, y0 = [], S.eh(dt.datetime.combine(loc.date() - dt.timedelta(days=1), dt.time(), M.ET))
+    check = {"rows": [], "points": []}
     if base.get(6):
         yr = [(r, p) for r, p in base[6] if y0 <= r["a"] < y0 + 24 and r["a"] - r["run"] < 24]
         if yr:
@@ -307,6 +340,11 @@ def main():
                            f"{r['o'][0]:.0f}-{r['o'][1]:.0f}", f"{p[2]:.0f} / {r['o'][2]:.0f}", f"{p[3]:.0f} / {r['o'][3]:.0f}"]
                           for r, p in yr]), ""]
         e7, e30, u30 = M.err(base[6], neh - 168), M.err(base[6], neh - 720), M.err(raw[6], neh - 720)
+        try:
+            check = verification(yr, e7, e30)
+        except Exception as e:  # noqa: BLE001      the forecast must go out even if this slide cannot be filled
+            traceback.print_exc()
+            issues.append(f"the verification slide could not be filled ({type(e).__name__})")
         t30 = M.err(base[3], neh - 720) if base.get(3) else None
         if e30:
             md += ["## Longer record (6-hour blocks, out to 3 days)", "",
@@ -370,6 +408,9 @@ def main():
                "when the pad is inside an SPC severe risk. Gust chances may understate thunderstorm downbursts. 0% after rounding "
                "does not mean impossible. SPC hail is the daily chance of 1 inch hail within 25 miles." + warn + "\n\n" + speaker)
     notes = {
+        "check": ("Kennedy Space Center Pad 39B. Forecast: corrected NBM from the run before each block, refitted from past data only, "
+                  "so it can differ slightly from the forecast issued. Observed: 39B towers, not quality controlled; 54 ft "
+                  f"temperature is estimated. All times {tz}." + (" Verification data could not be read." if not check["rows"] else "")),
         "changes": ("Kennedy Space Center Pad 39B. " +
                     (f"Compares the 6-hour forecasts as issued: {prior['label']} (NBM {prior['nbm'].split()[-1]}) and {label} "
                      f"(NBM {cycle:%HZ}). " if prior else f"Issued {label} (NBM {cycle:%HZ}); no forecast from an earlier NBM "
@@ -383,7 +424,7 @@ def main():
         "star": " *Chance for the whole 6-hour period, shown in both of its 3-hour blocks.",
         "severe": " Peak wind above 45 knots is at least 5% where SPC has a severe risk; hail of ≤5% covers all severe weather.",
         "speaker": speaker}
-    slides.build(out / FC, tz, changes, prior["label"].split(" ", 1)[0] + " " + prior["label"].split()[-1] if prior else "",
+    slides.build(out / FC, tz, check, changes, prior["label"].split(" ", 1)[0] + " " + prior["label"].split()[-1] if prior else "",
                  six, three, hz, notes)
 
     # records

@@ -1,4 +1,4 @@
-"""KSC_39B_Exposure.pptx: biggest changes, 7 days in 6-hour blocks, 3 days in 3-hour blocks."""
+"""KSC_39B_Exposure.pptx: verification of yesterday, biggest changes, 7 days in 6-hour blocks, 3 days in 3-hour blocks."""
 
 from pathlib import Path
 
@@ -125,16 +125,45 @@ def _pages(rows, sizes):
     return out
 
 
-def build(path, tz, changes, prior_label, six, three, hazard, notes):
+def _verification(prs, tz, check, notes):
+    """First slide: yesterday's forecast against the 39B towers, then the main points in words."""
+    head = ["Date", f"Time ({tz})", "Temp, 54 ft (°F)\nForecast", "Temp, 54 ft (°F)\nObserved",
+            "Sustained wind, 132.5 ft (knots)\nForecast", "Sustained wind, 132.5 ft (knots)\nObserved",
+            "Peak wind, 132.5 ft (knots)\nForecast", "Peak wind, 132.5 ft (knots)\nObserved"]
+    rows = check["rows"] or [["No verification for yesterday"] + [""] * 7]
+    s = _slide(prs, head, rows, [WHITE] * len(rows),        # one day, so no gray
+               [1.33, 1.2, 1.6, 1.6, 1.65, 1.65, 1.65, 1.65], notes["check"], notes["speaker"], .95, .45, 13, {0},
+               "Verification table")
+    if not check["rows"]:
+        t = s.shapes[-1].table
+        t.cell(1, 0).merge(t.cell(1, 7))
+    if check["points"]:
+        box = s.shapes.add_textbox(Inches(.5), Inches(.5 + .95 + .45 * len(rows) + .3), Inches(12.33), Inches(2.2))
+        box.name = "Verification summary"
+        tf = box.text_frame
+        tf.word_wrap = True
+        tf.margin_left = Inches(.1)
+        for k, (lead, text) in enumerate(check["points"]):
+            p = tf.paragraphs[0] if k == 0 else tf.add_paragraph()
+            p.space_after = Pt(8)
+            for v, b in ((lead + ": ", True), (text, False)):
+                q = p.add_run()
+                q.text = v
+                q.font.size, q.font.bold = Pt(16), b
+                q.font.color.theme_color = MSO_THEME_COLOR.TEXT_1
+
+
+def build(path, tz, check, changes, prior_label, six, three, hazard, notes):
     prs = Presentation(Path(__file__).with_name("template.pptx"))
     prs.core_properties.title = "KSC 39B Exposure"
+    _verification(prs, tz, check, notes)
     groups = list(dict.fromkeys(c[0] for c in changes))
     rows = changes or [["No significant changes" if prior_label else "No earlier forecast on file", "", "", "", ""]]
     _slide(prs, ["Biggest changes", "Date", f"Time ({tz})", f"Prior ({prior_label})" if prior_label else "Prior", "Now"],
            rows, [GRAY if groups and groups.index(c[0]) % 2 else WHITE for c in rows], [4.33, 2, 2, 2, 2],
            notes["changes"], notes["speaker_changes"], .52, .42, 14, {0, 4}, "Biggest changes table")
     head = [h.format(tz=tz) for h in HEAD]
-    counts = [1]
+    counts = [1, 1]
     order = list(dict.fromkeys(r["row"][0] for r in six))
     for rowset, sizes, key, label in ((six, (3, 2, 2), "six", "6-hour forecast table"),
                                       (three, _pack(three), "three", "3-hour forecast table")):
@@ -150,5 +179,5 @@ def build(path, tz, changes, prior_label, six, three, hazard, notes):
             _slide(prs, head, [r["row"] for r in page], fills, WIDTH, note, notes["speaker"], .75,
                    .37 if len(page) > 12 else .41, 12, {0}, label)
         counts.append(len(pages))
-    _sections(prs, list(zip(["Biggest changes", "6-hour forecast", "3-hour forecast, days 1-3"], counts)))
+    _sections(prs, list(zip(["Verification", "Biggest changes", "6-hour forecast", "3-hour forecast, days 1-3"], counts)))
     prs.save(path)
