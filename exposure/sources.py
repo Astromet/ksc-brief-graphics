@@ -103,6 +103,27 @@ def parse_bulletin(lines, cycle):
     return out
 
 
+def fill_start(nbm, cycle):
+    """NBS bulletins of the hourly runs begin about 6 h after the run. Fill the hours before that: temperature and
+    wind from the same run's hourly bulletin, rain and lightning chances from the last main run."""
+    main = cycle - dt.timedelta(hours=(cycle.hour - 1) % 6)
+    if main > cycle:
+        main -= dt.timedelta(hours=6)
+    old = _station_blocks(f"{S3}/blend.{main:%Y%m%d}/{main:%H}/text/blend_nbstx.t{main:%H}z", STATIONS)
+    for st in STATIONS:
+        new, hourly, prev = nbm["nbs"][st], nbm["nbh"][st], parse_bulletin(old[st], main)
+        first = min(new["TMP"])
+        for k in ("TMP", "WSP", "GST", "WDR"):
+            add = {t: v for t, v in hourly[k].items() if t < first}
+            if first - eh(cycle) > 1 and not add:
+                raise RuntimeError(f"no hourly {k}")
+            new[k] = add | new[k]
+        for k in ("P06", "T06", "T03"):
+            t0 = min(new.get(k, {}), default=math.inf)
+            new[k] = {t: v for t, v in prev.get(k, {}).items() if t < t0} | new.get(k, {})
+        print(st, "start filled from the hourly bulletin:", len(add), "hours; chances from", main)
+
+
 def nbm_latest():
     """Newest cycle that has all four bulletins. -> (cycle, {product: {station: parsed}})
     Normally only the four main cycles are used. NBM_HOURS=any also allows the hourly ones in between (for an
@@ -122,8 +143,11 @@ def nbm_latest():
             if any(requests.head(base.format(p), headers=UA, timeout=30).status_code != 200 for p in prods):
                 errors.append(f"{c:%d/%HZ} incomplete")
                 continue
-            return c, {p: {s: parse_bulletin(b, c) for s, b in _station_blocks(base.format(p), STATIONS).items()}
-                       for p in prods}
+            out = {p: {s: parse_bulletin(b, c) for s, b in _station_blocks(base.format(p), STATIONS).items()}
+                   for p in prods}
+            if c.hour % 6 != 1:
+                fill_start(out, c)
+            return c, out
         except Exception as e:  # noqa: BLE001
             errors.append(f"{c:%d/%HZ}: {e}")
     raise RuntimeError("no complete NBM cycle in the last 18 h (" + "; ".join(errors) + ")")
