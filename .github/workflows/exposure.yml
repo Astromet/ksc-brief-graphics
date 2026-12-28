@@ -8,6 +8,9 @@ on:
       pretend_down:
         description: "Testing only: sources to treat as down (ksc, iem, spc, nbm)"
         default: ""
+      nbm_hours:
+        description: "Blank = main NBM runs (01, 07, 13, 19Z); any = the newest hourly run"
+        default: ""
   # Second, independent start for the morning forecast (5:50 AM Eastern, summer and winter) in case the
   # heartbeat is down. It does nothing if this morning's forecast is already published.
   schedule:
@@ -61,7 +64,7 @@ jobs:
           fi
       - name: Build the forecast
         if: steps.gate.outputs.go == 'yes'
-        env: {PRETEND_DOWN: "${{ inputs.pretend_down }}"}
+        env: {PRETEND_DOWN: "${{ inputs.pretend_down }}", NBM_HOURS: "${{ inputs.nbm_hours }}"}
         run: |
           set -o pipefail
           python -u -m exposure.run state 2>&1 | tee run.log

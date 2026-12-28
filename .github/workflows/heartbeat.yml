@@ -54,7 +54,7 @@ jobs:
             gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/forecast.json?ref=exposure-out" 2>/dev/null \
               | jq -r '.issued + " " + (.nbm | gsub("[- Z]"; ""))' 2>/dev/null
           }
-          watch_day=""; exp_day=""; exp_done=""; exp_try=0; exp_next=0; nbm_due=""; nbm_try=0
+          watch_day=""; exp_day=""; exp_done=""; exp_try=0; exp_next=0; op_try=0; op_next=0; nbm_due=""; nbm_try=0
           while [ "$(date +%s)" -lt "$stop" ]; do
             hm=$(date +%H%M); mm=$(date +%M); day=$(date +%F)
             # morning watch, once a day from 6:30 (it waits until 6:40 itself)
@@ -74,6 +74,17 @@ jobs:
                   dispatch exposure.yml; exp_try=$((exp_try + 1))
                   exp_next=$(( $(date +%s) + exp_try * exp_try * 180 ))     # 3, 12, 27, 48 minutes apart
                 fi
+              fi
+            fi
+            # One-time extra forecast for Mark's operation, Mon Dec 28, 2026: started 2:22 AM so it is out by
+            # 2:30, from the newest hourly NBM run (06Z). Later tries go back to the main runs.
+            if [ "$day" = "2026-12-28" ] && [ "$hm" -ge 0222 ] && [ "$hm" -lt 0400 ] && [ "$op_try" -lt 4 ] && [ "$(date +%s)" -ge "$op_next" ]; then
+              since=$(date -u -d "@$(date -d 02:20 +%s)" +%FT%TZ)
+              read -r issued nbm <<< "$(exp_info)" || true
+              if [[ -n "$issued" && ! "$issued" < "$since" ]]; then op_try=9
+              elif [ "$(active exposure.yml)" -eq 0 ]; then
+                h=any; [ "$op_try" -ge 2 ] && h=""
+                dispatch exposure.yml -f "inputs[nbm_hours]=$h"; op_try=$((op_try + 1)); op_next=$(( $(date +%s) + 420 ))
               fi
             fi
             # and again when a newer full NBM run (01, 07, 13, 19Z) should be in, 1 h 45 min after its

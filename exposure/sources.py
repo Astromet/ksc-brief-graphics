@@ -104,14 +104,18 @@ def parse_bulletin(lines, cycle):
 
 
 def nbm_latest():
-    """Newest cycle that has all four bulletins. -> (cycle, {product: {station: parsed}})"""
+    """Newest cycle that has all four bulletins. -> (cycle, {product: {station: parsed}})
+    Normally only the four main cycles are used. NBM_HOURS=any also allows the hourly ones in between (for an
+    extra forecast at a chosen time); NBM_HOURS=6 allows only 06Z (testing)."""
+    hours = os.environ.get("NBM_HOURS", "").strip()
+    hours = set(range(24)) if hours == "any" else {int(hours)} if hours.isdigit() else {1, 7, 13, 19}
     now = now_utc().replace(minute=0, second=0, microsecond=0)
     check("nbm")
     prods = ("nbh", "nbs", "nbe", "nbx")
     errors = []
-    for back in range(1, 19):
+    for back in range(1, 19 if len(hours) > 1 else 25):
         c = now - dt.timedelta(hours=back)
-        if c.hour % 6 != 1:             # 01, 07, 13, 19Z carry the full set
+        if c.hour not in hours:
             continue
         base = f"{S3}/blend.{c:%Y%m%d}/{c:%H}/text/blend_{{}}tx.t{c:%H}z"
         try:
