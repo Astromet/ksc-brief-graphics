@@ -386,33 +386,14 @@ def spc():
             days.append({"day": d, "start": span[0], "end": span[1], "severe": sev[-1] if sev else "", "hail": word})
         except Exception as e:  # noqa: BLE001
             notes.append(f"SPC Day {d}: {e}")
-    try:
-        check("spc")
-        txt = get("https://tgftp.nws.noaa.gov/data/raw/ac/acus48.kwns.swo.d48.txt").text
-        m = re.search(r"Valid (\d\d)(\d\d)00Z - (\d\d)(\d\d)00Z", txt)
-        iss = re.search(r"ACUS48 KWNS (\d\d)(\d\d)(\d\d)", txt)
-        ref = now_utc()
-        t0 = next(ref.date() + dt.timedelta(days=k) for k in range(-2, 9)
-                  if (ref.date() + dt.timedelta(days=k)).day == int(m.group(1)))
-        start = eh(dt.datetime(t0.year, t0.month, t0.day, 12, tzinfo=UTC))
-        age = (ref.day - int(iss.group(1))) % 28
-        if age > 1:
-            raise RuntimeError("text outlook out of date")
-        low = re.search(r"(potential|threat|risk)[^.]*\b(low|limited|minimal|negligible|unlikely)|limit the\s+potential|"
-                        r"dry and stable|unlikely|too low", txt, re.I)
-        if re.search(r"\d\d\s?%|percent|delineat|area (has|have) been", txt, re.I):
-            low = None                  # an area is drawn somewhere: trust only the polygons below
-        for i in range(5):
-            a = start + 24 * i
-            word, sev = ("Near 0" if low else "See SPC"), ""
-            try:
-                lab, span = gj(f"exper/day4-8/day{i + 4}prob")
-                if span and abs(span[0] - a) < 1:
-                    p = prob(lab)
-                    word, sev = (f"≤{p:.0%}", "D4-8") if p else ("Near 0", "")
-            except Exception:  # noqa: BLE001
-                pass
-            days.append({"day": i + 4, "start": a, "end": a + 24, "severe": sev, "hail": word})
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"SPC Day 4-8: {e}")
+    for d in range(4, 9):               # Days 4-8: 0% unless the pad is inside an area SPC has drawn
+        try:
+            lab, span = gj(f"outlook/day{d}otlk_prob")
+            if not span or span[1] < now or span[0] > now + 24 * d:
+                raise RuntimeError("outlook out of date")
+            p = prob(lab)
+            days.append({"day": d, "start": span[0], "end": span[1], "severe": "D4-8" if p else "",
+                         "hail": f"≤{p:.0%}" if p else "0%"})
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"SPC Day {d}: {e}")
     return days, notes
