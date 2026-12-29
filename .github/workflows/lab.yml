@@ -1,0 +1,17 @@
+name: Exposure lab (scratch)
+on: {push: {branches: [exposure-lab]}}
+permissions: {contents: write}
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q requests==2.32.3 Pillow==11.0.0 numpy scipy -r exposure/requirements.txt
+      - run: python -u lab.py
+      - run: |
+          mkdir o && cp *.pkl.gz o/ && cd o && git init -q && git checkout -q -b exposure-lab-data && git add -A
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm data
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" exposure-lab-data
