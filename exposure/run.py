@@ -229,15 +229,15 @@ def peak_range(pairs, rows, days=3):
     if not pairs:
         return ""
     miss = lambda q: [r["o"][3] - p[3] for r, p in q]  # noqa: E731
-    text = lambda m: "{:.0f} knots below to {:.0f} above".format(*np.abs(np.percentile(m, [10, 90])))  # noqa: E731
+    text = lambda m: "{:+.0f} to {:+.0f}".format(*np.percentile(m, [10, 90]))  # noqa: E731
     if len(pairs) < 60:
         return ""
-    out = f" Peak wind range (8 in 10 blocks, days 1-{days}, recent weeks): {text(miss(pairs))} forecast"
+    out = f" Peak wind usually lands within {text(miss(pairs))} knots of forecast (8 in 10 blocks, days 1-{days})"
     nw = [(r, p) for r, p in pairs if 290 <= r["dir"] < 350 and p[3] >= 19.5]
     first = list(dict.fromkeys(r["row"][0] for r in rows))[:days]
     shown = any(r["row"][0] in first and r["row"][4].split()[-1] in ("WNW", "NW", "NNW") and num(r["row"][6]) >= 20 for r in rows)
     if shown and len({r["a"] for r, _ in nw}) >= 15:
-        out += f"; NW winds of 20+ knots: {text(miss(nw))}"
+        out += f"; NW winds of 20+ knots, {text(miss(nw))}"
     return out + "."
 
 
