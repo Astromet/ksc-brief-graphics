@@ -223,6 +223,24 @@ def verification(yr, e7, e30):
     return {"rows": rows, "points": points}
 
 
+def peak_range(pairs, rows, days=3):
+    """Footnote: how far above or below the forecast the peak wind has landed 8 times in 10, from the verified blocks.
+    Strong NW winds are given separately when the table has them in the first `days` days and there are enough cases."""
+    if not pairs:
+        return ""
+    miss = lambda q: [r["o"][3] - p[3] for r, p in q]  # noqa: E731
+    text = lambda m: "{:.0f} knots below to {:.0f} above".format(*np.abs(np.percentile(m, [10, 90])))  # noqa: E731
+    if len(pairs) < 60:
+        return ""
+    out = f" Peak wind range (8 in 10 blocks, days 1-{days}, recent weeks): {text(miss(pairs))} forecast"
+    nw = [(r, p) for r, p in pairs if 290 <= r["dir"] < 350 and p[3] >= 19.5]
+    first = list(dict.fromkeys(r["row"][0] for r in rows))[:days]
+    shown = any(r["row"][0] in first and r["row"][4].split()[-1] in ("WNW", "NW", "NNW") and num(r["row"][6]) >= 20 for r in rows)
+    if shown and len({r["a"] for r, _ in nw}) >= 15:
+        out += f"; NW winds of 20+ knots: {text(miss(nw))}"
+    return out + "."
+
+
 def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] +
                      ["| " + " | ".join(str(c) for c in r) + " |" for r in rows])
@@ -392,6 +410,14 @@ def main():
                                                   (f", {x[1]}" if j < 2 else "") for j, x in enumerate(best[w])) + ".", ""]
 
     # slides
+    ranges = {}
+    for w, rows in ((6, six), (3, three)):
+        try:
+            ranges[w] = peak_range(base.get(w), rows)
+        except Exception as e:  # noqa: BLE001      a footnote must never stop the forecast
+            traceback.print_exc()
+            ranges[w] = ""
+        print(w, "h", ranges[w])
     iss = f"{loc:%b %-d, %Y %H:%M} {tz}"
     src = (f"Kennedy Space Center Pad 39B. Temperature at 54 ft (estimated), wind at 132.5 ft. NBM {cycle:%HZ} run corrected with "
            f"39B tower data, and SPC outlooks; issued {iss}. Rain and lightning rounded to nearest 5%. Not an official forecast.")
@@ -423,7 +449,7 @@ def main():
                                                                            "in the 6-hour table.",
         "star": " *Chance for the whole 6-hour period, shown in both of its 3-hour blocks.",
         "severe": " Peak wind above 45 knots is at least 5% where SPC has a severe risk; hail of ≤5% covers all severe weather.",
-        "speaker": speaker}
+        "range_six": ranges[6], "range_three": ranges[3], "speaker": speaker}
     slides.build(out / FC, tz, check, changes, prior["label"].split(" ", 1)[0] + " " + prior["label"].split()[-1] if prior else "",
                  six, three, hz, notes)
 

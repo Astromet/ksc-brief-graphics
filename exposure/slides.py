@@ -168,10 +168,12 @@ def build(path, tz, check, changes, prior_label, six, three, hazard, notes):
     for rowset, sizes, key, label in ((six, (3, 2, 2), "six", "6-hour forecast table"),
                                       (three, _pack(three), "three", "3-hour forecast table")):
         pages = _pages(rowset, sizes)
-        for page in pages:
+        for n_page, page in enumerate(pages):
             fills = [GRAY if order.index(r["row"][0]) % 2 else WHITE for r in page]      # gray and white divide the days
             haz = [f"{d}: {hazard[d]}" for d in dict.fromkeys(r["row"][0] for r in page) if d in hazard]
             note = notes[key] + (" Hazards, " + "; ".join(haz) + "." if haz else "")
+            if key == "three" or n_page == 0:       # the range is verified for days 1-3 only
+                note += notes.get(f"range_{key}", "")
             if any("*" in r["row"][8] + r["row"][9] for r in page):
                 note += notes["star"]
             if any(r["severe"] for r in page):
