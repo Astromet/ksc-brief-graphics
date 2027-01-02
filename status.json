@@ -1,0 +1,92 @@
+{
+  "satellite": {
+    "ok": true,
+    "updated": "2027-01-02 16:37Z",
+    "note": "25 frames 1426-1626Z"
+  },
+  "nws_lead": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "https://www.weather.gov/images/mlb/graphicast/1.png"
+  },
+  "precip_ltg_climo": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "x=55 for 2027-01-02"
+  },
+  "tc_activity": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "outside May-Dec chart range; no NOW line for 2027-01-02"
+  },
+  "tc_origin": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "https://www.nhc.noaa.gov/climo/images/jan_1_10.png"
+  },
+  "nhc_7day": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "no areas outlined"
+  },
+  "ksc_peak_wind": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "22 KT at 0313 SW  NE 394 ft 01/01/2027 18:40:00 (10545 reports); max/min 69/38 F"
+  },
+  "ksc_rain": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "0.02\" at gauge 21 (21 KSC gauges reporting)"
+  },
+  "ksc_sounding": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "Early AM synoptic: PW 8 mm = 0.31 in [Early AM synoptic 02/1200Z, Afternoon 01/0000Z, Mission support 31/2315Z]; climo chart star at 0.31 in"
+  },
+  "mlb_normals": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "normal 72/53 F (CLI issued 240 AM EST SAT JAN 02 2027)"
+  },
+  "tpw_backup": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "38 frames, 852x470; map x 54-900, cut 124-830"
+  },
+  "hrrr_cref": {
+    "ok": true,
+    "updated": "2027-01-02 16:38Z",
+    "note": "HRRR 02/15Z run, F01/04/07/10"
+  },
+  "rrfs_cref": {
+    "ok": true,
+    "updated": "2027-01-02 16:39Z",
+    "note": "RRFS 02/15Z run, F01/04/07/10"
+  },
+  "meteograms": {
+    "ok": true,
+    "updated": "2027-01-02 16:39Z",
+    "note": "2 launches (0 KSCVC, 2 LL2) + gfs + ecmwf"
+  },
+  "sounding_climo": {
+    "ok": true,
+    "updated": "2027-01-02 16:39Z",
+    "note": "Jan 02 (12Z): 0.17 0.26 0.46 0.67 0.94 1.02 1.22 1.44 1.73 1.63"
+  },
+  "tpw": {
+    "ok": true,
+    "updated": "2027-01-02 16:40Z",
+    "note": "TPWViewer 36 frames; Latest MIMIC 1500 UTC 2 Jan, 2 h old. HRRR 14Z tail to 0300 UTC 3 Jan"
+  },
+  "refs": {
+    "ok": true,
+    "updated": "2027-01-02 16:40Z",
+    "note": "cycle 02/12Z F06; data responses {200: 1445, 502: 2}; ['error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing', 'retry RRFS Ctl -12h', 'error: Error retrieving SPC REFS member RRFS Ctl -12h F60: data are missing']"
+  },
+  "deck": {
+    "ok": true,
+    "updated": "2027-01-02 16:50Z",
+    "note": "43 pictures refreshed (4 loops newest-first); GFS 02/12Z run; 8 GFS maps drawn; peak wind 22 KT, temps 69/38 \u00b0F, rain 0.02, PW 0.31 in, MLB normal 72/53 \u00b0F, records 85 \u00b0F (1939) / 33 \u00b0F (1949), sun 7:14 AM EST-5:39 PM EST"
+  }
+}

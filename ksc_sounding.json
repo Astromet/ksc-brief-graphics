@@ -1,0 +1,24 @@
+{
+ "updated": "2027-01-02 16:38Z",
+ "source": "Early AM synoptic",
+ "url": "https://www.weather.gov/images/smg/SNDG9AM.GIF",
+ "source_modified": "Sat, 02 Jan 2027 16:30:54 GMT",
+ "seen": {
+  "Early AM synoptic": {
+   "hash": "3c3af4529f7fd7c4",
+   "first_seen": "2027-01-02T13:47Z"
+  },
+  "Afternoon": {
+   "hash": "c1bc312bfdd18776",
+   "first_seen": "2027-01-01T01:38Z"
+  },
+  "Mission support": {
+   "hash": "cada8885a2669b5e",
+   "first_seen": "2027-01-01T01:08Z"
+  }
+ },
+ "pw_mm": 8,
+ "pw_in": 0.31,
+ "row": "-29.7 20.6 64.9 1.8 ---- 23.7 295.6 ---- 2.2 7.6 ---- -39",
+ "obs_time": "2027-01-02T12:00Z"
+}
